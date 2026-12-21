@@ -1,4 +1,4 @@
-# 旅迹 Travelog · 基础版 0.3.0
+# 旅迹 Travelog · 基础版 0.3.1
 
 一本安静、只属于你的旅行手账。原生的 iPhone SwiftUI App：把旅程、旅行记录、每日行程、预订、备忘和照片收在同一个地方，也能把想去和去过的地方放到地图上。
 
@@ -8,7 +8,7 @@
 >
 > 可以使用 GitHub Actions 的云端 macOS 编译 IPA，再在 Windows 上用 Sideloadly 签名安装。详细步骤见 **[WINDOWS-INSTALL.md](WINDOWS-INSTALL.md)**。有 Mac 时也可以按下方步骤用 Xcode 直装。
 >
-> 当前工作区是 Windows，没有 Xcode、iOS SDK 和真实 iPhone，因此本机完成的是源码、工程文件、工作流、资源与离线校验，**本机不能执行 `xcodebuild`、真机签名或安装**。App 面向 iOS 17.0 及以上。0.3.0 (3) 的未签名 arm64 IPA 已由 GitHub Actions 的 macOS 15 Intel 运行器 + Xcode 16.4（iPhoneOS 18.5 SDK）编译成功：[run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102)，提交 `2d47b7d`。生成的 `dist\Travelog-0.3.0-unsigned.ipa` 已解包核对版本与架构，仍需在 Windows 上用 Sideloadly 签名安装。文字、照片、备份功能仍完全在本机处理；地图相关的在线说明见下方「数据、隐私与恢复规则」。
+> 当前工作区是 Windows，没有 Xcode、iOS SDK 和真实 iPhone，因此本机完成的是源码、工程文件、工作流、资源与离线校验，**本机不能执行 `xcodebuild`、真机签名或安装**。App 面向 iOS 17.0 及以上。最新 0.3.1 (4) 的未签名 arm64 IPA 已由 GitHub Actions 的 macOS 15 Intel 运行器 + Xcode 16.4（iPhoneOS 18.5 SDK）编译成功：[run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705)，提交 `f4a7782`。生成的 `dist\Travelog-0.3.1-unsigned.ipa` 已解包核对版本与架构，仍需在 Windows 上用 Sideloadly 签名安装。文字、照片、备份功能仍完全在本机处理；地图相关的在线说明见下方「数据、隐私与恢复规则」。
 
 ## 已实现的功能
 
@@ -39,6 +39,11 @@
 - **先说明、再请求权限**：第一次启用提醒时，App 先显示自己的用途说明，只有点按继续才会弹出系统通知权限请求。拒绝授权不妨碍保存旅程数据或提醒草稿；设置页会显示权限状态并提供前往系统设置的方式。App 在前台时仍然显示横幅并播放提示音，点按通知可跳到对应预订、行程、备忘，或回到提醒设置查看说明。
 - **不泄露敏感内容**：通知标题仅显示旅程/目标标题，正文只包含经过长度限制的时间、地点摘要。确认号、备忘正文、清单内容、照片文件名等不会写进通知。若目标已删除、归档、完成、取消，或提醒已过期，不会继续安排；陈旧通知会被移除。旅程本地的日期、时区和分钟/天数规则均有范围检查，无效规则会保留并标注，而不是阻塞保存。
 - **升级与备份**：数据结构从 v2 升到 v3，只新增可选的 `reminders`；旧数据的提醒数组默认为空。升级前会保留恢复副本，失败时沿用 0.2.0 的数据保护机制。备份会包含提醒，旧版 v1/v2 备份仍可导入；恢复已取消或已归档的目标不会错误地重新安排通知。
+
+### 0.3.1 的提醒弹层修复
+
+- **修复「添加提醒」弹层立即消失**：行程、预订、备忘的编辑页和详情页把提醒编辑弹层的宿主（presenter）从 `Form`/`ScrollView` 内的 Section 提升到页面稳定根视图。修改提醒、切换启用、保存后返回或取消编辑时，不再因为内部视图重算而把正在展示的弹层一起销毁。提醒规则、通知安排和本地数据结构（仍为 v3）没有改变；升级不会清空旅程、手记、预订、备忘或已有提醒。
+- **覆盖入口**：新建或编辑行程、预订、备忘时点「添加提醒」/点已有提醒；在详情页的提醒卡点添加、编辑或切换启用。首次开启仍未决定的通知权限仍按原有流程先说明、再请求。
 
 ### 0.2.0 的地图与弹窗修复
 
@@ -134,7 +139,7 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、Sideloadly 签名�
 技术要点：
 
 - SwiftUI + Foundation + PhotosUI + UIKit（颜色、图片处理、触感反馈与 `UIApplicationDelegate`）+ UserNotifications + MapKit + Core Location，无 Swift Package、CocoaPods 或其他第三方依赖，也无需地图 API Key。
-- 单一 App target，`PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog`，`MARKETING_VERSION = 0.3.0`，`CURRENT_PROJECT_VERSION = 3`，`IPHONEOS_DEPLOYMENT_TARGET = 17.0`，`TARGETED_DEVICE_FAMILY = 1`（iPhone），`SWIFT_VERSION = 5.0`，仅竖屏；Info.plist 自动生成，并带有仅在点「使用当前位置」时使用的 `NSLocationWhenInUseUsageDescription` 文案。通知权限使用系统弹窗，无需额外的 Info.plist 声明。
+- 单一 App target，`PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog`，`MARKETING_VERSION = 0.3.1`，`CURRENT_PROJECT_VERSION = 4`，`IPHONEOS_DEPLOYMENT_TARGET = 17.0`，`TARGETED_DEVICE_FAMILY = 1`（iPhone），`SWIFT_VERSION = 5.0`，仅竖屏；Info.plist 自动生成，并带有仅在点「使用当前位置」时使用的 `NSLocationWhenInUseUsageDescription` 文案。通知权限使用系统弹窗，无需额外的 Info.plist 声明。
 - 数据保存：`AppData`（`schemaVersion = 3`）编码成 JSON；日期与时间戳使用 ISO 8601；照片存独立文件，模型只保存 UUID。可选的 `placeLocation` 与 `reminders` 缺失时旧 JSON 仍可解码。
 - 状态管理：单个 `AppStore: ObservableObject` 通过 `.environmentObject` 注入；每次修改立即持久化，写盘失败会回到上次成功保存的快照，且仅在写入成功后才清理孤立照片。示例数据会先批量修改内存、最后一次写盘；只读保护模式会拒绝所有写入，并由 `RootView` 切换到专用的 `DataRecoveryView`。
 - 界面基于 SF Symbols 和系统字体，无外部字体或自建网络图片；地图瓦片由系统 MapKit 加载。
@@ -148,7 +153,7 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、Sideloadly 签名�
 - `validate_workflow.py`：校验 GitHub Actions 工作流的 YAML、触发条件、无签名编译参数、Payload → IPA 打包步骤及 Artifacts 上传配置。
 - `make_app_icon.py`、`generate_xcodeproj.py`：资源与工程文件可复现生成。
 
-这些是**结构、语法和静态审查**，不是完整的 iOS 编译或真机测试。0.2.0 的 GitHub Actions 云端编译已在 Xcode 26.6 上解决 3 个 Swift 类型错误（提交 `3a7a7cb`），并在 [run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552) 成功生成未签名 IPA。0.3.0 的云端构建也已完成：在 macOS 15 Intel 运行器、Xcode 16.4 / iPhoneOS 18.5 SDK 下，首次编译指出 [ReminderViews.swift](Travelog/Features/Reminders/ReminderViews.swift) 的 `Section` 标题与底部说明组合写法存在类型错误，改成 `header` / `footer` builder 后在 [run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102) 得到 `** BUILD SUCCEEDED **`。已检查下载的未签名 IPA：ZIP 完整，Mach-O 为 arm64，Bundle ID `com.tozxy.travelog`、版本 `0.3.0 (3)`、最低系统 iOS 17.0，不含内嵌描述文件或代码签名；SHA-256 为 `774741d3bb844ec81ceb4cacdd8de9e2a9bedd390b4f0804eaefc0d9acb35447`。当前仍未完成：真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。建议在真机逐步验证：新建旅程 → 添加记录与照片 → 强制退出重开确认数据还在 → 导出再导入备份 → 删除并恢复；提醒部分再验证：给未来行程/预订添加几种规则 → 查看预览与设置页状态 → 授权前保存 → 授权/拒绝后的界面 → 修改开始时间后核对提醒时间 → 前台通知与点按跳转 → 重启后查看已安排数量。
+这些是**结构、语法和静态审查**，不是完整的 iOS 编译或真机测试。0.2.0 的 GitHub Actions 云端编译已在 Xcode 26.6 上解决 3 个 Swift 类型错误（提交 `3a7a7cb`），并在 [run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552) 成功生成未签名 IPA。0.3.0 的云端构建也已完成：在 macOS 15 Intel 运行器、Xcode 16.4 / iPhoneOS 18.5 SDK 下，首次编译指出 [ReminderViews.swift](Travelog/Features/Reminders/ReminderViews.swift) 的 `Section` 标题与底部说明组合写法存在类型错误，改成 `header` / `footer` builder 后在 [run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102) 得到 `** BUILD SUCCEEDED **`。0.3.1 (4) 的弹层宿主修复已在 [run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705)（提交 `f4a7782`）再次通过云端编译，得到 `** BUILD SUCCEEDED **`。已解包检查本次下载的未签名 IPA：ZIP 完整，Mach-O 为 arm64，Bundle ID `com.tozxy.travelog`、版本 `0.3.1 (4)`、最低系统 iOS 17.0，不含内嵌描述文件或代码签名；SHA-256 为 `e74a47ea1abba9884d9fec7119b62f9daba156a3483ae00b42cfbbe29f5d114f`。当前仍未完成：真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。建议在真机逐步验证：新建旅程 → 添加记录与照片 → 强制退出重开确认数据还在 → 导出再导入备份 → 删除并恢复；提醒部分再验证：在行程、预订、备忘的新建/编辑页和详情页添加、修改、启用/停用、保存、取消提醒后弹层正常停留与关闭 → 查看预览与设置页状态 → 授权前保存 → 授权/拒绝后的界面 → 修改开始时间后核对提醒时间 → 前台通知与点按跳转 → 重启后查看已安排数量。0.3.1 的弹层修复来自代码定位和云端编译验证；由于没有真机日志，是否完全解决实际点按闪退还以你在 iPhone 上的复测为准。
 
 ### 给后续开发者
 
@@ -158,4 +163,4 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、Sideloadly 签名�
 
 ## 版本
 
-`0.3.0 (3)` · 本地提醒版 · 2026-12-22
+`0.3.1 (4)` · 本地提醒版 · 提醒弹层修复 · 2026-12-22
