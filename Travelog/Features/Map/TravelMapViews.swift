@@ -295,6 +295,37 @@ struct MapYearFilter {
     let selection: Binding<Int?>
 }
 
+enum TravelMapDisplayMode: String, CaseIterable, Identifiable {
+    static let storageKey = "travelMapDisplayMode"
+
+    case standard
+    case satellite
+    case hybrid
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .standard: return "标准"
+        case .satellite: return "卫星"
+        case .hybrid: return "混合"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .standard: return "map"
+        case .satellite: return "globe"
+        case .hybrid: return "square.on.square"
+        }
+    }
+}
+
+private enum TravelMapRoutePalette {
+    static let casing = Color(hex: 0x123F38)
+    static let line = Color(hex: 0xFFD166)
+}
+
 // MARK: - Full-screen map
 
 /// Shared map surface for a single trip and for the global footprints map.
@@ -308,23 +339,28 @@ struct TravelMapScreen: View {
     let title: String
     let emptyMessage: String
     let points: [TravelMapPoint]
+    let routes: [TravelMapRoute]
     let fallbackCenter: CLLocationCoordinate2D?
     let yearFilter: MapYearFilter?
 
     @State private var cameraPosition: MapCameraPosition
     @State private var selectedKind: TravelMapPointKind?
     @State private var selectedPointID: String?
+    @AppStorage(TravelMapDisplayMode.storageKey)
+    private var displayModeRaw = TravelMapDisplayMode.standard.rawValue
 
     init(
         title: String,
         emptyMessage: String,
         points: [TravelMapPoint],
+        routes: [TravelMapRoute] = [],
         fallbackCenter: CLLocationCoordinate2D? = nil,
         yearFilter: MapYearFilter? = nil
     ) {
         self.title = title
         self.emptyMessage = emptyMessage
         self.points = points
+        self.routes = routes
         self.fallbackCenter = fallbackCenter
         self.yearFilter = yearFilter
         _cameraPosition = State(
@@ -345,6 +381,24 @@ struct TravelMapScreen: View {
         return points.filter { $0.kind == selectedKind }
     }
 
+    private var displayMode: TravelMapDisplayMode {
+        TravelMapDisplayMode(rawValue: displayModeRaw) ?? .standard
+    }
+
+    private var activeMapStyle: MapStyle {
+        switch displayMode {
+        case .standard: return .standard(elevation: .flat)
+        case .satellite: return .imagery(elevation: .flat)
+        case .hybrid: return .hybrid(elevation: .flat)
+        }
+    }
+
+    /// Route sketches belong to itinerary pins and disappear with that filter.
+    private var visibleRoutes: [TravelMapRoute] {
+        guard selectedKind == nil || selectedKind == .itinerary else { return [] }
+        return routes
+    }
+
     private var selectedPoint: TravelMapPoint? {
         guard let selectedPointID else { return nil }
         return visiblePoints.first { $0.id == selectedPointID }
@@ -360,6 +414,20 @@ struct TravelMapScreen: View {
     var body: some View {
         NavigationStack {
             Map(position: $cameraPosition, interactionModes: [.pan, .zoom]) {
+                ForEach(visibleRoutes) { route in
+                    MapPolyline(coordinates: route.coordinates)
+                        .stroke(
+                            TravelMapRoutePalette.casing,
+                            style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round)
+                        )
+                }
+                ForEach(visibleRoutes) { route in
+                    MapPolyline(coordinates: route.coordinates)
+                        .stroke(
+                            TravelMapRoutePalette.line,
+                            style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
+                        )
+                }
                 ForEach(visiblePoints) { point in
                     Annotation(point.title, coordinate: point.coordinate, anchor: .bottom) {
                         Button {
@@ -377,7 +445,7 @@ struct TravelMapScreen: View {
                     }
                 }
             }
-            .mapStyle(.standard(elevation: .flat))
+            .mapStyle(activeMapStyle)
             .safeAreaInset(edge: .top, spacing: 0) {
                 topFilterBar
             }
@@ -389,6 +457,9 @@ struct TravelMapScreen: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("完成") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    mapModeMenu
                 }
             }
             .onChange(of: selectedKind) { _, newKind in
@@ -413,6 +484,27 @@ struct TravelMapScreen: View {
                 yearFilter.selection.wrappedValue = nil
             }
         }
+    }
+
+    private var mapModeMenu: some View {
+        Menu {
+            ForEach(TravelMapDisplayMode.allCases) { mode in
+                Button {
+                    displayModeRaw = mode.rawValue
+                    Haptics.selection()
+                } label: {
+                    Label(
+                        mode == displayMode ? "\(mode.label)（当前）" : mode.label,
+                        systemImage: mode == displayMode ? "checkmark" : mode.symbol
+                    )
+                }
+            }
+        } label: {
+            Label(displayMode.label, systemImage: displayMode.symbol)
+        }
+        .accessibilityLabel("地图模式")
+        .accessibilityValue(displayMode.label)
+        .accessibilityHint("选择标准、卫星或混合底图")
     }
 
     @ViewBuilder
@@ -493,16 +585,24 @@ struct TravelMapScreen: View {
                         .frame(height: 1)
                 }
         } else {
-            Label("点按地图标记查看详情", systemImage: "mappin.and.ellipse")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Theme.surface)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 2)
-                .padding(.bottom, 12)
+            VStack(spacing: 5) {
+                Label("点按地图标记查看详情", systemImage: "mappin.and.ellipse")
+                    .font(.footnote.weight(.medium))
+                if !visibleRoutes.isEmpty {
+                    Text("同一天的行程按开始时间连线，仅作示意，不代表实际道路")
+                        .font(.caption2)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Theme.surface)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 2)
+            .padding(.horizontal, Theme.pagePadding)
+            .padding(.bottom, 12)
         }
     }
 
@@ -670,6 +770,7 @@ struct TripMapView: View {
                 title: "旅程地图",
                 emptyMessage: "这段旅程还没有地图位置。给记录、行程、预订或目的地选点后，它们会一起出现在这里。",
                 points: TravelMapData.points(forTrip: trip, store: store),
+                routes: TravelMapRouteData.routes(forTrip: trip, store: store),
                 fallbackCenter: trip.placeLocation?.coordinate
             )
         } else {
