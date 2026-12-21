@@ -68,6 +68,7 @@ struct ReservationDetailView: View {
 
     @State private var isPresentingEditor = false
     @State private var showDeleteConfirmation = false
+    @State private var reminderEditorDraft: ReminderDraft?
 
     var body: some View {
         Group {
@@ -78,6 +79,11 @@ struct ReservationDetailView: View {
             }
         }
         .screenBackground()
+        .reminderStoredEditor(
+            editorDraft: $reminderEditorDraft,
+            targetKind: .reservation,
+            targetID: reservationID
+        )
         .navigationTitle("预订详情")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $isPresentingEditor) {
@@ -108,7 +114,11 @@ struct ReservationDetailView: View {
             VStack(spacing: 16) {
                 header(reservation)
                 details(reservation)
-                ReminderDetailSection(targetKind: .reservation, targetID: reservation.id)
+                ReminderDetailSection(
+                    targetKind: .reservation,
+                    targetID: reservation.id,
+                    editorDraft: $reminderEditorDraft
+                )
                 if let place = reservation.placeLocation, place.isValidCoordinate {
                     PlaceDetailCard(place: place, tint: Theme.primary)
                 }
@@ -270,6 +280,7 @@ struct ReservationEditorView: View {
     @State private var notes: String
     @State private var validationMessage: String?
     @State private var reminderDrafts: [ReminderDraft] = []
+    @State private var reminderEditorDraft: ReminderDraft?
     @State private var didLoadReminders = false
 
     init(tripID: UUID, reservation: Reservation? = nil) {
@@ -386,10 +397,18 @@ struct ReservationEditorView: View {
                 targetKind: .reservation,
                 targetID: draftID,
                 tripID: tripID,
-                suggestedTimeZoneID: store.trip(id: tripID)?.timeZoneID ?? TimeZone.current.identifier
+                suggestedTimeZoneID: store.trip(id: tripID)?.timeZoneID ?? TimeZone.current.identifier,
+                editorDraft: $reminderEditorDraft
             )
         }
         .themedForm()
+        .reminderDraftEditor(
+            editorDraft: $reminderEditorDraft,
+            drafts: $reminderDrafts,
+            targetKind: .reservation,
+            targetID: draftID,
+            tripID: tripID
+        )
     }
 
     private var startZone: TimeZone {

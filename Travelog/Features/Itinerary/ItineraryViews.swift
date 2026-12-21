@@ -171,6 +171,7 @@ struct ItineraryEditorView: View {
     @State private var notes: String
     @State private var validationMessage: String?
     @State private var reminderDrafts: [ReminderDraft] = []
+    @State private var reminderEditorDraft: ReminderDraft?
     @State private var didLoadReminders = false
 
     init(trip: Trip, item: ItineraryItem? = nil, initialDay: LocalDate? = nil) {
@@ -249,11 +250,19 @@ struct ItineraryEditorView: View {
                 targetKind: .itineraryItem,
                 targetID: draftID,
                 tripID: trip.id,
-                suggestedTimeZoneID: trip.timeZoneID
+                suggestedTimeZoneID: trip.timeZoneID,
+                editorDraft: $reminderEditorDraft
             )
         }
         .environment(\.timeZone, tripZone)
         .themedForm()
+        .reminderDraftEditor(
+            editorDraft: $reminderEditorDraft,
+            drafts: $reminderDrafts,
+            targetKind: .itineraryItem,
+            targetID: draftID,
+            tripID: trip.id
+        )
         .navigationTitle(original == nil ? "添加行程" : "编辑行程")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

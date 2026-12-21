@@ -25,7 +25,7 @@ enum AppCoding {
 /// is self-contained and can be moved through Files or AirDrop.
 struct BackupEnvelope: Codable {
     static let formatIdentifier = "travelog.backup.json"
-    static let generatorName = "旅迹 Travelog 0.3.0"
+    static let generatorName = "旅迹 Travelog 0.3.1"
 
     let format: String
     let schemaVersion: Int

@@ -97,6 +97,7 @@ struct MemoDetailView: View {
     @State private var isPresentingEditor = false
     @State private var showDeleteConfirmation = false
     @State private var newItemText = ""
+    @State private var reminderEditorDraft: ReminderDraft?
 
     var body: some View {
         Group {
@@ -107,6 +108,11 @@ struct MemoDetailView: View {
             }
         }
         .screenBackground()
+        .reminderStoredEditor(
+            editorDraft: $reminderEditorDraft,
+            targetKind: .memo,
+            targetID: memoID
+        )
         .navigationTitle("备忘详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -184,7 +190,11 @@ struct MemoDetailView: View {
                 if !memo.bodyMarkdown.trimmed.isEmpty {
                     noteSection(memo)
                 }
-                ReminderDetailSection(targetKind: .memo, targetID: memo.id)
+                ReminderDetailSection(
+                    targetKind: .memo,
+                    targetID: memo.id,
+                    editorDraft: $reminderEditorDraft
+                )
                 Text("更新于 \(DateText.yearMonthDay(memo.updatedAt))")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
@@ -370,6 +380,7 @@ struct MemoEditorView: View {
     @State private var newItemText = ""
     @State private var validationMessage: String?
     @State private var reminderDrafts: [ReminderDraft] = []
+    @State private var reminderEditorDraft: ReminderDraft?
     @State private var didLoadReminders = false
 
     init(memo: Memo? = nil, tripID: UUID? = nil, kind: MemoKind = .checklist) {
@@ -419,10 +430,18 @@ struct MemoEditorView: View {
                 targetKind: .memo,
                 targetID: draftID,
                 tripID: tripID,
-                suggestedTimeZoneID: store.trip(id: tripID)?.timeZoneID ?? TimeZone.current.identifier
+                suggestedTimeZoneID: store.trip(id: tripID)?.timeZoneID ?? TimeZone.current.identifier,
+                editorDraft: $reminderEditorDraft
             )
         }
         .themedForm()
+        .reminderDraftEditor(
+            editorDraft: $reminderEditorDraft,
+            drafts: $reminderDrafts,
+            targetKind: .memo,
+            targetID: draftID,
+            tripID: tripID
+        )
         .navigationTitle(original == nil ? "新建备忘" : "编辑备忘")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -479,8 +479,8 @@ struct ReminderSection: View {
     let targetID: UUID
     let tripID: UUID?
     let suggestedTimeZoneID: String
+    @Binding var editorDraft: ReminderDraft?
 
-    @State private var editorDraft: ReminderDraft?
     @State private var showPermissionPrimer = false
     @AppStorage(ReminderPermission.primerKey) private var primerAcknowledged = false
 
@@ -523,17 +523,6 @@ struct ReminderSection: View {
             }
         } footer: {
             Text("保存记录时一并保存提醒。系统通知只在本机安排，不会上传；提醒数据会随备份保存。")
-        }
-        .sheet(item: $editorDraft) { draft in
-            NavigationStack {
-                ReminderRuleEditorView(
-                    draft: draft,
-                    targetKind: targetKind,
-                    targetID: targetID,
-                    tripID: tripID,
-                    onSave: { saved in apply(saved) }
-                )
-            }
         }
         .alert("开启提醒通知", isPresented: $showPermissionPrimer) {
             Button("暂不开启", role: .cancel) {}
@@ -593,15 +582,6 @@ struct ReminderSection: View {
         editorDraft = draft
     }
 
-    private func apply(_ saved: ReminderDraft) {
-        if let index = drafts.firstIndex(where: { $0.id == saved.id }) {
-            drafts[index] = saved
-        } else {
-            drafts.append(saved)
-        }
-        if saved.isEnabled { offerPrimerIfNeeded() }
-    }
-
     private func offerPrimerIfNeeded() {
         guard reminderCoordinator.authorizationStatus == .notDetermined, !primerAcknowledged else { return }
         primerAcknowledged = true
@@ -614,6 +594,183 @@ struct ReminderSection: View {
     }
 }
 
+// MARK: - Sheet presenters
+
+// The editor rows live inside a Form Section. Presenting a sheet from that
+// subtree can make SwiftUI tear the presenter down as soon as the Form updates,
+// which closes the just-opened page. Keep the presentation anchored to the
+// stable root of the owning editor instead.
+private struct ReminderDraftEditorPresenter: ViewModifier {
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var reminderCoordinator: ReminderCoordinator
+
+    @Binding var editorDraft: ReminderDraft?
+    @Binding var drafts: [ReminderDraft]
+    let targetKind: ReminderTargetKind
+    let targetID: UUID
+    let tripID: UUID?
+
+    @State private var pendingPermissionPrimer = false
+    @State private var showPermissionPrimer = false
+    @AppStorage(ReminderPermission.primerKey) private var primerAcknowledged = false
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $editorDraft, onDismiss: offerPendingPrimerIfNeeded) { draft in
+                NavigationStack {
+                    ReminderRuleEditorView(
+                        draft: draft,
+                        targetKind: targetKind,
+                        targetID: targetID,
+                        tripID: tripID,
+                        onSave: { saved in apply(saved) }
+                    )
+                }
+            }
+            .alert("开启提醒通知", isPresented: $showPermissionPrimer) {
+                Button("暂不开启", role: .cancel) {}
+                Button("继续开启") {
+                    Task { await requestNotifications() }
+                }
+            } message: {
+                Text("旅迹只会发送你为预订、行程和备忘设置的本地提醒，最多安排最近 60 条；不会发送推广信息，也不会上传提醒。继续后系统会询问是否允许通知。")
+            }
+    }
+
+    private func apply(_ saved: ReminderDraft) {
+        if let index = drafts.firstIndex(where: { $0.id == saved.id }) {
+            drafts[index] = saved
+        } else {
+            drafts.append(saved)
+        }
+        pendingPermissionPrimer = saved.isEnabled
+    }
+
+    private func offerPendingPrimerIfNeeded() {
+        guard pendingPermissionPrimer else { return }
+        pendingPermissionPrimer = false
+        guard reminderCoordinator.authorizationStatus == .notDetermined, !primerAcknowledged else { return }
+        primerAcknowledged = true
+        showPermissionPrimer = true
+    }
+
+    private func requestNotifications() async {
+        _ = await reminderCoordinator.requestAuthorization()
+        reminderCoordinator.requestRefresh(with: store.data)
+    }
+}
+
+private struct ReminderStoredEditorPresenter: ViewModifier {
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var reminderCoordinator: ReminderCoordinator
+
+    @Binding var editorDraft: ReminderDraft?
+    let targetKind: ReminderTargetKind
+    let targetID: UUID
+
+    @State private var pendingPermissionPrimer = false
+    @State private var showPermissionPrimer = false
+    @State private var saveError: String?
+    @AppStorage(ReminderPermission.primerKey) private var primerAcknowledged = false
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $editorDraft, onDismiss: offerPendingPrimerIfNeeded) { draft in
+                NavigationStack {
+                    ReminderRuleEditorView(
+                        draft: draft,
+                        targetKind: targetKind,
+                        targetID: targetID,
+                        tripID: suggestedTripID,
+                        onSave: { saved in save(saved) }
+                    )
+                }
+            }
+            .alert("开启提醒通知", isPresented: $showPermissionPrimer) {
+                Button("暂不开启", role: .cancel) {}
+                Button("继续开启") {
+                    Task { await requestNotifications() }
+                }
+            } message: {
+                Text("旅迹只会发送你为预订、行程和备忘设置的本地提醒，最多安排最近 60 条；不会发送推广信息，也不会上传提醒。继续后系统会询问是否允许通知。")
+            }
+            .alert("提醒未能保存", isPresented: errorPresented) {
+                Button("好", role: .cancel) { saveError = nil }
+            } message: {
+                Text(saveError ?? "")
+            }
+    }
+
+    private var suggestedTripID: UUID? {
+        ReminderEngine.targetInfo(for: targetKind, id: targetID, in: store.data)?.tripID
+    }
+
+    private var errorPresented: Binding<Bool> {
+        Binding(
+            get: { saveError != nil },
+            set: { presented in if !presented { saveError = nil } }
+        )
+    }
+
+    private func save(_ saved: ReminderDraft) {
+        store.upsertReminder(saved.materialized(for: targetKind, targetID: targetID))
+        if let message = store.takeSaveError() {
+            saveError = message
+            return
+        }
+        pendingPermissionPrimer = saved.isEnabled
+        Haptics.success()
+    }
+
+    private func offerPendingPrimerIfNeeded() {
+        guard pendingPermissionPrimer else { return }
+        pendingPermissionPrimer = false
+        guard reminderCoordinator.authorizationStatus == .notDetermined, !primerAcknowledged else { return }
+        primerAcknowledged = true
+        showPermissionPrimer = true
+    }
+
+    private func requestNotifications() async {
+        _ = await reminderCoordinator.requestAuthorization()
+        reminderCoordinator.requestRefresh(with: store.data)
+    }
+}
+
+extension View {
+    /// Presents the reminder rule editor from a stable ancestor of a record
+    /// editor and writes the resulting draft back into its pending list.
+    func reminderDraftEditor(
+        editorDraft: Binding<ReminderDraft?>,
+        drafts: Binding<[ReminderDraft]>,
+        targetKind: ReminderTargetKind,
+        targetID: UUID,
+        tripID: UUID?
+    ) -> some View {
+        modifier(ReminderDraftEditorPresenter(
+            editorDraft: editorDraft,
+            drafts: drafts,
+            targetKind: targetKind,
+            targetID: targetID,
+            tripID: tripID
+        ))
+    }
+
+    /// Presents the reminder rule editor from a detail page and saves directly
+    /// into the store. The sheet must not be attached to a card inside a scroll
+    /// view or other frequently rebuilt subtree.
+    func reminderStoredEditor(
+        editorDraft: Binding<ReminderDraft?>,
+        targetKind: ReminderTargetKind,
+        targetID: UUID
+    ) -> some View {
+        modifier(ReminderStoredEditorPresenter(
+            editorDraft: editorDraft,
+            targetKind: targetKind,
+            targetID: targetID
+        ))
+    }
+}
+
 // MARK: - Reminder card on detail pages
 
 struct ReminderDetailSection: View {
@@ -623,8 +780,8 @@ struct ReminderDetailSection: View {
 
     let targetKind: ReminderTargetKind
     let targetID: UUID
+    @Binding var editorDraft: ReminderDraft?
 
-    @State private var editorDraft: ReminderDraft?
     @State private var deleteCandidate: UUID?
     @State private var actionError: String?
     @State private var showPermissionPrimer = false
@@ -674,17 +831,6 @@ struct ReminderDetailSection: View {
             }
         }
         .cardSurface()
-        .sheet(item: $editorDraft) { draft in
-            NavigationStack {
-                ReminderRuleEditorView(
-                    draft: draft,
-                    targetKind: targetKind,
-                    targetID: targetID,
-                    tripID: suggestedTripID,
-                    onSave: { saved in save(saved) }
-                )
-            }
-        }
         .confirmationDialog(
             "删除这条提醒？",
             isPresented: deleteConfirmationPresented,
@@ -807,16 +953,6 @@ struct ReminderDetailSection: View {
             rule: nil,
             isEnabled: true
         )
-    }
-
-    private func save(_ saved: ReminderDraft) {
-        store.upsertReminder(saved.materialized(for: targetKind, targetID: targetID))
-        if let message = store.takeSaveError() {
-            actionError = message
-            return
-        }
-        if saved.isEnabled { offerPrimerIfNeeded() }
-        Haptics.success()
     }
 
     private func offerPrimerIfNeeded() {

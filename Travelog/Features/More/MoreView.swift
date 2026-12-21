@@ -32,8 +32,8 @@ struct MoreView: View {
     }
 
     private var versionText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "3"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.1"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "4"
         return "\(version)（\(build)）"
     }
 
@@ -390,7 +390,7 @@ struct MoreView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(padding: 16)
 
-            Text("旅迹 · 0.3.0\n只做一本安静、属于你的旅行手账。")
+            Text("旅迹 · 0.3.1\n只做一本安静、属于你的旅行手账。")
                 .font(.caption2)
                 .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)
