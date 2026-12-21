@@ -13,7 +13,7 @@
 
 - **GitHub Actions** 用云端 macOS 和 Xcode 编译；它不接触你的 Apple ID。
 - **Sideloadly** 在你的 Windows 电脑上使用你的 Apple ID 签名，再通过 USB 安装到 iPhone。免费 Apple ID 可用，但签名通常 **7 天后续签**。
-- 工作流**还没有在 GitHub 上实际运行过**（源码目前只在本机，我也没有你的 GitHub 账号）。第一次云端 Xcode 编译可能会出现本地静态检查发现不了的错误；如果失败，把构建日志发回来继续修即可。
+- GitHub Actions 云端构建已经成功跑通（2026-12-22，Xcode 26.6，[run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)，提交 `3a7a7cb`）。第一次编译曾发现 3 个本地静态检查发现不了的 Swift 类型错误，已全部修复；如果后续改动导致失败，把新的构建日志发回来继续修即可。
 
 > **版本提示（0.2.0）**：当前源码新增了 Apple 地图地点关联、旅程地图、足迹地图、弹窗按钮修复，以及只读保护/备份恢复的完整性修复。更新后的源码包是 `dist\Travelog-0.2.0-source.zip`；请把最新源码推送到 GitHub 并重新运行 Actions，得到包含这些改动的**新 IPA** 再安装。之前下载的 `Travelog-unsigned-ipa.zip` 和云构建产物是旧版，不包含本次功能。
 
@@ -96,7 +96,7 @@
 - **地图与网络**：0.2.0 的地图使用 Apple MapKit / Core Location，不需要账号或 API Key。打开地图、搜索或反查地点名称时，系统会联网向 Apple 请求地图和地点信息；只有你点「使用当前位置」时才会请求定位权限。没有网络时仍可手动输入地点文字并保存。地图相关的请求不会把旅程正文、照片或备份发给项目作者。
 - **工作流触发条件**：当前配置为推送到 `main` 自动运行，以及 Actions 页面手动 **Run workflow**。如果使用其他分支名，请在 Actions 里手动运行。
 - **安全**：不要把 Apple ID 密码、双重认证验证码、GitHub 令牌写进工程文件或聊天；Sideloadly 是第三方工具，请仅从 [sideloadly.io](https://sideloadly.io/) 下载，所有凭据只在你自己电脑上输入。
-- **状态**：工作流和说明已准备并做完离线 YAML/工程结构检查；当前 0.2.0 源码还未实际执行 `xcodebuild`、签名或真机安装。首次云构建是第一次完整 Xcode 编译，请以 GitHub Actions 的结果为准。如果上次构建下载的是旧包，请重新运行并下载新一次运行的 Artifacts。
+- **状态**：0.2.0 (2) 已通过 GitHub Actions 的云端 Xcode 26.6 编译（[run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)，提交 `3a7a7cb`），生成了 arm64 未签名 IPA；本地 0.2.0 源码包也包含同一修复。尚未完成的是 Windows 上的 Sideloadly 签名、真机安装和真机运行测试。如果上次构建下载的是旧包，请重新下载最新一次运行的 Artifacts 或使用发布者提供的新 IPA。
 
 ## 官方参考
 

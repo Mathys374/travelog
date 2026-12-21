@@ -8,7 +8,7 @@
 >
 > 可以使用 GitHub Actions 的云端 macOS 编译 IPA，再在 Windows 上用 Sideloadly 签名安装。详细步骤见 **[WINDOWS-INSTALL.md](WINDOWS-INSTALL.md)**。有 Mac 时也可以按下方步骤用 Xcode 直装。
 >
-> 当前工作区是 Windows，没有 Xcode、iOS SDK 和真实 iPhone，因此这里完成的是源码、工程文件、工作流、资源与离线校验，**没有实际执行 `xcodebuild`、真机签名或安装**。App 面向 iOS 17.0 及以上；第一次完整 Xcode 编译会在 GitHub 云端或你的 Mac 上发生。文字、照片、备份功能仍完全在本机处理；地图相关的在线说明见下方「数据、隐私与恢复规则」。
+> 当前工作区是 Windows，没有 Xcode、iOS SDK 和真实 iPhone，因此本机完成的是源码、工程文件、工作流、资源与离线校验，**本机不能执行 `xcodebuild`、真机签名或安装**。App 面向 iOS 17.0 及以上。GitHub Actions 的云端 macOS 构建已于 2026-12-22 成功跑通（Xcode 26.6，[run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)，提交 `3a7a7cb`）；生成的未签名 IPA 仍需在 Windows 上用 Sideloadly 签名安装。文字、照片、备份功能仍完全在本机处理；地图相关的在线说明见下方「数据、隐私与恢复规则」。
 
 ## 已实现的功能
 
@@ -136,7 +136,7 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、Sideloadly 签名�
 - `validate_workflow.py`：校验 GitHub Actions 工作流的 YAML、触发条件、无签名编译参数、Payload → IPA 打包步骤及 Artifacts 上传配置。
 - `make_app_icon.py`、`generate_xcodeproj.py`：资源与工程文件可复现生成。
 
-这些是**结构、语法和静态审查**，不是 iOS 编译或真机测试。本轮还做了三路只读静态代码复查，并据此修复了弹窗队列、选点搜索/反查竞态、旧备份保护、地图筛选与取景等问题；但当前环境仍未执行：`xcodebuild`、Xcode 类型检查、模拟器运行、真机安装、UI 自动化或 XCTest。GitHub Actions 工作流同样尚未在云端实际运行；如果首次构建失败，下载其 `xcodebuild-log` 工件里的 `xcodebuild.log` 即可定位。首次跑通后，建议逐步验证：新建旅程 → 添加记录与照片 → 强制退出重开确认数据还在 → 导出再导入备份 → 删除并恢复；地图部分再验证：载入示例 → 进入旅程地图 → 搜索选点/点地图/修改地点名/清除 → 足迹地图按年份与类型筛选 → 恢复或删除记录后检查成功弹窗按钮。
+这些是**结构、语法和静态审查**，不是完整的 iOS 编译或真机测试。本轮还做了多路只读静态代码复查，并据此修复了弹窗队列、选点搜索/反查竞态、旧备份保护、地图筛选与取景等问题。GitHub Actions 云端编译随后在 Xcode 26.6 上发现并修复了 3 个 Swift 类型错误（见提交 `3a7a7cb`），并在 [run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552) 成功生成未签名 IPA；如果后续构建失败，下载其 `xcodebuild-log` 工件里的 `xcodebuild.log` 即可定位。当前仍未完成：真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。建议逐步验证：新建旅程 → 添加记录与照片 → 强制退出重开确认数据还在 → 导出再导入备份 → 删除并恢复；地图部分再验证：载入示例 → 进入旅程地图 → 搜索选点/点地图/修改地点名/清除 → 足迹地图按年份与类型筛选 → 恢复或删除记录后检查成功弹窗按钮。
 
 ### 给后续开发者
 
