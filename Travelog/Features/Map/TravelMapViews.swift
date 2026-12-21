@@ -324,6 +324,7 @@ enum TravelMapDisplayMode: String, CaseIterable, Identifiable {
 private enum TravelMapRoutePalette {
     static let casing = Color(hex: 0x123F38)
     static let line = Color(hex: 0xFFD166)
+    static let fallbackLine = Color(hex: 0xF4A261)
 }
 
 // MARK: - Full-screen map
@@ -348,6 +349,9 @@ struct TravelMapScreen: View {
     @State private var selectedPointID: String?
     @AppStorage(TravelMapDisplayMode.storageKey)
     private var displayModeRaw = TravelMapDisplayMode.standard.rawValue
+    @State private var roadPlan: TravelMapRoadPlan?
+    @State private var plannedRouteSignature: String?
+    @State private var roadRetryToken = 0
 
     init(
         title: String,
@@ -399,6 +403,34 @@ struct TravelMapScreen: View {
         return routes
     }
 
+    /// The map requests directions only for the currently visible daily chain.
+    /// Coordinates in the signature make an edited place or time order reload.
+    private var roadRouteSignature: String? {
+        guard !visibleRoutes.isEmpty else { return nil }
+        return routes.map { route in
+            let positions = route.coordinates.map { coordinate in
+                "\(coordinate.latitude),\(coordinate.longitude)"
+            }.joined(separator: ";")
+            return "\(route.id):\(positions)"
+        }.joined(separator: "|")
+    }
+
+    private var roadTaskKey: String {
+        "\(roadRouteSignature ?? "hidden")|\(roadRetryToken)"
+    }
+
+    private var visibleRoadPlan: TravelMapRoadPlan? {
+        guard let roadPlan,
+              let plannedRouteSignature,
+              let roadRouteSignature,
+              plannedRouteSignature == roadRouteSignature else { return nil }
+        return roadPlan
+    }
+
+    private var visibleRoadLegs: [TravelMapRoadLeg] {
+        visibleRoadPlan?.legs ?? []
+    }
+
     private var selectedPoint: TravelMapPoint? {
         guard let selectedPointID else { return nil }
         return visiblePoints.first { $0.id == selectedPointID }
@@ -414,18 +446,24 @@ struct TravelMapScreen: View {
     var body: some View {
         NavigationStack {
             Map(position: $cameraPosition, interactionModes: [.pan, .zoom]) {
-                ForEach(visibleRoutes) { route in
-                    MapPolyline(coordinates: route.coordinates)
+                ForEach(visibleRoadLegs) { leg in
+                    MapPolyline(coordinates: leg.coordinates)
                         .stroke(
                             TravelMapRoutePalette.casing,
-                            style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round)
+                            style: StrokeStyle(
+                                lineWidth: leg.isRoadRoute ? 8 : 6,
+                                lineCap: .round,
+                                lineJoin: .round
+                            )
                         )
                 }
-                ForEach(visibleRoutes) { route in
-                    MapPolyline(coordinates: route.coordinates)
+                ForEach(visibleRoadLegs) { leg in
+                    MapPolyline(coordinates: leg.coordinates)
                         .stroke(
-                            TravelMapRoutePalette.line,
-                            style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
+                            leg.isRoadRoute
+                                ? TravelMapRoutePalette.line
+                                : TravelMapRoutePalette.fallbackLine,
+                            style: roadStrokeStyle(for: leg)
                         )
                 }
                 ForEach(visiblePoints) { point in
@@ -482,6 +520,9 @@ struct TravelMapScreen: View {
                       let selected = yearFilter.selection.wrappedValue,
                       !newYears.contains(selected) else { return }
                 yearFilter.selection.wrappedValue = nil
+            }
+            .task(id: roadTaskKey) {
+                await loadRoadPlanIfNeeded()
             }
         }
     }
@@ -589,9 +630,7 @@ struct TravelMapScreen: View {
                 Label("点按地图标记查看详情", systemImage: "mappin.and.ellipse")
                     .font(.footnote.weight(.medium))
                 if !visibleRoutes.isEmpty {
-                    Text("同一天的行程按开始时间连线，仅作示意，不代表实际道路")
-                        .font(.caption2)
-                        .multilineTextAlignment(.center)
+                    roadStatusContent
                 }
             }
             .foregroundStyle(Theme.textSecondary)
@@ -604,6 +643,101 @@ struct TravelMapScreen: View {
             .padding(.horizontal, Theme.pagePadding)
             .padding(.bottom, 12)
         }
+    }
+
+    private func roadStrokeStyle(for leg: TravelMapRoadLeg) -> StrokeStyle {
+        if leg.isRoadRoute {
+            return StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
+        }
+        return StrokeStyle(
+            lineWidth: 3,
+            lineCap: .round,
+            lineJoin: .round,
+            dash: [5, 5]
+        )
+    }
+
+    @ViewBuilder
+    private var roadStatusContent: some View {
+        if let plan = visibleRoadPlan {
+            if plan.roadLegCount > 0, plan.fallbackLegCount == 0 {
+                Label(roadSummary(for: plan), systemImage: "car.fill")
+                    .font(.caption2.weight(.medium))
+                Text("Apple 地图驾车路线 · 仅供参考，请以实时路况为准")
+                    .font(.caption2)
+                    .multilineTextAlignment(.center)
+            } else {
+                VStack(spacing: 3) {
+                    Label(
+                        plan.roadLegCount == 0
+                            ? "道路规划暂不可用，已用虚线作直线示意"
+                            : "已规划 \(plan.roadLegCount)/\(plan.legs.count) 段道路，其余为虚线直线示意",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .multilineTextAlignment(.center)
+                    Button("重试") {
+                        retryRoadPlanning()
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.primary)
+                    .accessibilityLabel("重新规划道路路线")
+                }
+                .font(.caption2)
+            }
+        } else {
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.mini)
+                Text("正在按实际道路规划驾车路线…")
+                    .multilineTextAlignment(.center)
+            }
+            .font(.caption2)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func roadSummary(for plan: TravelMapRoadPlan) -> String {
+        var parts = ["驾车道路规划", "\(plan.roadLegCount) 段"]
+        let distance = plan.totalDistanceMeters
+        if distance > 0 {
+            if distance >= 1000 {
+                parts.append(String(format: "%.1f 公里", distance / 1000))
+            } else {
+                parts.append("\(Int(distance.rounded())) 米")
+            }
+        }
+        let seconds = plan.totalExpectedTravelTime
+        if seconds > 0 {
+            parts.append("约 \(roadDurationText(seconds))")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func roadDurationText(_ seconds: TimeInterval) -> String {
+        let minutes = max(1, Int(ceil(seconds / 60)))
+        if minutes < 60 { return "\(minutes) 分钟" }
+        let hours = minutes / 60
+        let remaining = minutes % 60
+        return remaining == 0 ? "\(hours) 小时" : "\(hours) 小时 \(remaining) 分钟"
+    }
+
+    @MainActor
+    private func loadRoadPlanIfNeeded() async {
+        guard let signature = roadRouteSignature else { return }
+        if plannedRouteSignature == signature, roadPlan != nil { return }
+        roadPlan = nil
+        let pendingRoutes = routes
+        let plan = await TravelMapRoadPlanner.plan(routes: pendingRoutes)
+        guard !Task.isCancelled, roadRouteSignature == signature else { return }
+        roadPlan = plan
+        plannedRouteSignature = signature
+    }
+
+    private func retryRoadPlanning() {
+        Haptics.selection()
+        roadPlan = nil
+        plannedRouteSignature = nil
+        roadRetryToken += 1
     }
 
     private func fitCamera(to list: [TravelMapPoint]) {

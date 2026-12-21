@@ -1,8 +1,8 @@
 import Foundation
 import CoreLocation
 
-/// A sketch line joining one day's timed, located itinerary stops.
-/// It shows the planned order only; it is not a road or transit route.
+/// The eligible, ordered stops of one day's itinerary. This is the input to
+/// road planning; the displayed line is built by `TravelMapRoadPlanner`.
 struct TravelMapRoute: Identifiable {
     let localDay: LocalDate
     let coordinates: [CLLocationCoordinate2D]
@@ -17,9 +17,9 @@ enum TravelMapRouteData {
     }
 
     /// Only live itinerary items with a real start time and a valid map
-    /// location join a line. A day needs at least two such stops. Items are
+    /// location join a route. A day needs at least two such stops. Items are
     /// grouped by their own localDay and ordered by absolute start time so
-    /// the sketch stays correct even when a trip crosses time zones.
+    /// the order stays correct even when a trip crosses time zones.
     static func routes(
         forTripID tripID: UUID,
         in items: [ItineraryItem]
