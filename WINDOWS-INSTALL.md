@@ -13,9 +13,9 @@
 
 - **GitHub Actions** 用云端 macOS 和 Xcode 编译；它不接触你的 Apple ID。
 - **Sideloadly** 在你的 Windows 电脑上使用你的 Apple ID 签名，再通过 USB 安装到 iPhone。免费 Apple ID 可用，但签名通常 **7 天后续签**。
-- GitHub Actions 云端构建已经成功跑通。最新 0.3.1 (4) 的 [run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705)（提交 `f4a7782`）在 macOS 15 Intel 运行器和 Xcode 16.4 上得到 `** BUILD SUCCEEDED **`；此前 0.3.0 (3) 的 [run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102)（提交 `2d47b7d`）以及 0.2.0 (2) 的 [run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)（提交 `3a7a7cb`）也成功。本地静态检查发现不了的 Swift 类型错误曾由首次云编译定位并修复；如果后续改动导致失败，把新的构建日志发回来继续修即可。
+- GitHub Actions 云端构建已经成功跑通。最新 0.4.0 (5) 的 [run #9](https://github.com/Mathys374/travelog/actions/runs/50871365099)（提交 `d856773`）在 macOS 15 Intel 运行器和 Xcode 16.4 上得到 `** BUILD SUCCEEDED **`；此前 0.3.1 (4) 的 [run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705)（提交 `f4a7782`）、0.3.0 (3) 的 [run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102)（提交 `2d47b7d`）以及 0.2.0 (2) 的 [run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)（提交 `3a7a7cb`）也成功。本地静态检查发现不了的 Swift 类型错误曾由首次云编译定位并修复；如果后续改动导致失败，把新的构建日志发回来继续修即可。
 
-> **版本提示（0.3.1）**：这次修复了在行程、预订、备忘的编辑页或详情页点「添加提醒」后弹层可能立刻消失的问题：现在把提醒编辑弹层放在页面稳定的根视图上，不再随内部表单重新计算而被销毁。0.3.0 的本地提醒、通知设置、地图、弹窗和数据保护功能都保留；数据格式仍为 v3，从 0.3.0 升级会保留原有数据。最新未签名包是 `dist\Travelog-0.3.1-unsigned.ipa`（SHA-256 `e74a47ea1abba9884d9fec7119b62f9daba156a3483ae00b42cfbbe29f5d114f`），源码包是 `dist\Travelog-0.3.1-source.zip`。也可以从 [run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705) 下载 `Travelog-unsigned-ipa` 工件；之前下载的旧 IPA 不包含这次修复。
+> **版本提示（0.4.0）**：旅程地图右上角可切换并记住标准 / 卫星 / 混合底图；选「全部」或「行程」时，同一天有明确开始时间和有效坐标的行程点会按开始时间从早到晚以示意线连接。全天、没有具体开始时间、没有坐标、已删除或其他旅程的行程点不会连线；线只表示当天顺序，不代表实际道路、换乘或导航，也不会出现在「足迹地图」。0.3.1 的提醒弹层修复与 0.3.0 的提醒、通知设置、地图、弹窗和数据保护功能都保留；数据格式仍为 v3，升级会保留原有数据。最新未签名包是 `dist\Travelog-0.4.0-unsigned.ipa`（SHA-256 `7d7cf6a1f03b104f8d752de31d36ebf0e74082a1e38272ea00b65955530d3213`），源码包是 `dist\Travelog-0.4.0-source.zip`。也可以从 [run #9](https://github.com/Mathys374/travelog/actions/runs/50871365099) 下载 `Travelog-unsigned-ipa` 工件；之前下载的旧 IPA 不包含这次功能。
 
 > 需要准备：Windows 10/11 电脑、可登录的 GitHub 账号、可正常登录的 Apple ID（免费即可）、能传数据的 USB 线、运行 iOS 17.0 或更新系统的 iPhone。以下操作只需做一次。
 
@@ -93,11 +93,11 @@
 
 - **数据位置**：数据只存在 iPhone 上的 App 沙盒里。卸载 App、从备份恢复前不导出，都会失去本机内容；GitHub 推送的只是源码。请在重要操作前使用 App 内「更多 → 导出备份」。
 - **数据保护模式**：若 App 启动时无法安全读取、迁移或备份原数据库，会直接进入「数据保护模式」页并拒绝一切写入。此时按页面说明先释放存储空间后完全重启 App，或选择兼容的 `.json` 备份校验并确认导入；导入写入失败时不会给出成功弹窗，也不会留下半导入的数据。
-- **地图与网络**：地图使用 Apple MapKit / Core Location，不需要账号或 API Key。打开地图、搜索或反查地点名称时，系统会联网向 Apple 请求地图和地点信息；只有你点「使用当前位置」时才会请求定位权限。没有网络时仍可手动输入地点文字并保存。地图相关的请求不会把旅程正文、照片或备份发给项目作者。
+- **地图与网络**：地图使用 Apple MapKit / Core Location，不需要账号或 API Key。打开地图、搜索或反查地点名称、加载卫星或混合底图时，系统会联网向 Apple 请求地图和地点信息；只有你点「使用当前位置」时才会请求定位权限。没有网络时仍可手动输入地点文字并保存，但底图可能无法加载。0.4.0 的行程示意线由本机行程数据绘制，只表示同一天的访问顺序，不调用路线规划，也不代表实际道路或导航。地图相关的请求不会把旅程正文、照片或备份发给项目作者。
 - **本地提醒**：0.3.0 起的提醒完全由 iPhone 上的本地通知安排，不上传服务器。第一次启用提醒时 App 会先解释用途，只有点按继续才会触发系统权限弹窗；拒绝后仍可使用 App 其他功能。签名的同一 App 覆盖安装通常保留权限与数据，但重新签名、换签名身份或卸载重装后，iOS 可能要求再次授权、也可能不再投递旧通知；请在「我的 → 通知与提醒」核对权限与已安排数量。系统专注模式、通知摘要及用户手动拒绝权限由 iOS 管理。
 - **工作流触发条件**：当前配置为推送到 `main` 自动运行，以及 Actions 页面手动 **Run workflow**。如果使用其他分支名，请在 Actions 里手动运行。
 - **安全**：不要把 Apple ID 密码、双重认证验证码、GitHub 令牌写进工程文件或聊天；Sideloadly 是第三方工具，请仅从 [sideloadly.io](https://sideloadly.io/) 下载，所有凭据只在你自己电脑上输入。
-- **状态**：0.2.0 (2) 已通过 GitHub Actions 的云端 Xcode 26.6 编译（[run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)，提交 `3a7a7cb`），生成了 arm64 未签名 IPA。0.3.0 (3) 已通过 macOS 15 Intel 运行器 + Xcode 16.4 云端编译（[run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102)，提交 `2d47b7d`）。最新 0.3.1 (4) 在同环境通过云端编译（[run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705)，提交 `f4a7782`），生成的是 arm64 未签名 IPA；已核对包内版本 `0.3.1 (4)`、Bundle ID `com.tozxy.travelog`、最低系统 iOS 17.0，且不含内嵌描述文件或代码签名。详细校验见仓库 [README](https://github.com/Mathys374/travelog#readme)。尚未完成的是 Windows 上的 Sideloadly 签名、真机安装和真机运行测试；提醒弹层修复来自代码定位和云端编译验证，没有真机日志。如果下载的是旧包，请使用本次的 `dist\Travelog-0.3.1-unsigned.ipa` 或最新运行的 Artifacts。
+- **状态**：最新 0.4.0 (5) 的 [run #9](https://github.com/Mathys374/travelog/actions/runs/50871365099)（提交 `d856773`）已通过 macOS 15 Intel 运行器 + Xcode 16.4 云端编译，日志确认 `** BUILD SUCCEEDED **`，编译、打包、上传步骤全部成功。已解包核对 `dist\Travelog-0.4.0-unsigned.ipa`：ZIP 完整、arm64、Bundle ID `com.tozxy.travelog`、版本 `0.4.0 (5)`、最低系统 iOS 17.0，且不含内嵌描述文件或代码签名；SHA-256 `7d7cf6a1f03b104f8d752de31d36ebf0e74082a1e38272ea00b65955530d3213`。此前 0.3.1 (4)（[run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705)）、0.3.0 (3)（[run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102)）与 0.2.0 (2)（[run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)）也都已通过云端编译。详细校验见仓库 [README](https://github.com/Mathys374/travelog#readme)。尚未完成的是 Windows 上的 Sideloadly 签名、真机安装和真机运行测试；本次结论来自云端编译与离线静态检查，底图观感和示意线仍需你在 iPhone 上实际点按确认。如果下载的是旧包，请使用本次的 `dist\Travelog-0.4.0-unsigned.ipa` 或最新运行的 Artifacts。
 
 ## 官方参考
 
