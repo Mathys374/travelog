@@ -1,4 +1,4 @@
-# 旅迹 Travelog · 基础版 0.2.0
+# 旅迹 Travelog · 基础版 0.3.0
 
 一本安静、只属于你的旅行手账。原生的 iPhone SwiftUI App：把旅程、旅行记录、每日行程、预订、备忘和照片收在同一个地方，也能把想去和去过的地方放到地图上。
 
@@ -26,9 +26,19 @@
 | **未归类** | 没选旅程的记录和备忘集中在「未归类」，之后可随时归入某个旅程。 |
 | **最近删除** | 软删除的旅程、记录、行程、预订和备忘保留 30 天，可恢复或彻底删除；过期项目会被清理。 |
 | **备份与恢复** | 导出一个自包含的 JSON 备份（文字 + 坐标 + 内嵌照片）；从文件 App 选择备份并合并导入；合并只新增或更新较新的数据，不清空本机已有内容。0.2.0 仍可读取 0.1.0 的旧备份。 |
+| **本地提醒与通知设置** | 为行程、预订和备忘添加一次性的本地通知；支持固定日期、预订/行程开始前若干分钟、预订/行程开始日前某一当地时刻、旅程开始或结束前后若干天的指定时刻。在「我的 → 通知与提醒」查看系统权限、已安排数量和待安排原因；点通知可跳到对应内容。 |
 | **个性化与示例** | 跟随系统 / 浅色 / 深色外观、触感反馈开关；一键载入三段随今天日期生成的示例旅程；清空本机全部数据。 |
 
 整个 App **不需要账号、没有第三方依赖或自建后端**。界面为简体中文。
+
+### 0.3.0 的本地提醒
+
+- **覆盖三类内容**：行程、预订和备忘编辑器与详情页都可以新增、修改、启用/停用、删除提醒；每条提醒显示规则、目标时区的通知时间，以及「已安排 / 待安排 / 已过期 / 通知已关闭 / 规则无效 / 目标失效」等状态。可在旅程详情的「通知与提醒」卡片或「我的 → 通知与提醒」集中查看。
+- **时区感知**：固定日期按所选时区保存绝对时刻；「预订开始前」和「行程开始前」按实际开始时刻精确减分钟；日历型规则以预订/行程/旅程的当地开始日期减天数，再用所选时区的时钟时刻触发。修改开始时间、时区或日期后，保存数据会重新计算并同步通知。
+- **只在本机安排**：通知由 iOS `UNUserNotificationCenter` 排程，不经过服务器。iOS 限制每个 App 最多保留 64 条待发本地通知；App 使用其中最多 60 条，优先安排更早的已启用且有效的提醒，其余明确显示为待安排，不会静默丢弃规则。先删除已删除/已关闭的旧排程，再添加当前有效项。
+- **先说明、再请求权限**：第一次启用提醒时，App 先显示自己的用途说明，只有点按继续才会弹出系统通知权限请求。拒绝授权不妨碍保存旅程数据或提醒草稿；设置页会显示权限状态并提供前往系统设置的方式。App 在前台时仍然显示横幅并播放提示音，点按通知可跳到对应预订、行程、备忘，或回到提醒设置查看说明。
+- **不泄露敏感内容**：通知标题仅显示旅程/目标标题，正文只包含经过长度限制的时间、地点摘要。确认号、备忘正文、清单内容、照片文件名等不会写进通知。若目标已删除、归档、完成、取消，或提醒已过期，不会继续安排；陈旧通知会被移除。旅程本地的日期、时区和分钟/天数规则均有范围检查，无效规则会保留并标注，而不是阻塞保存。
+- **升级与备份**：数据结构从 v2 升到 v3，只新增可选的 `reminders`；旧数据的提醒数组默认为空。升级前会保留恢复副本，失败时沿用 0.2.0 的数据保护机制。备份会包含提醒，旧版 v1/v2 备份仍可导入；恢复已取消或已归档的目标不会错误地重新安排通知。
 
 ### 0.2.0 的地图与弹窗修复
 
@@ -84,8 +94,9 @@
 - **保存位置**：`Application Support/Travelog/travelog.json` 与 `Application Support/Travelog/Images/`，都在本机应用沙盒里。没有 iCloud 同步、账号或自建后端；文字、照片和备份不会上传给项目作者（地图请求见下条）。
 - **照片**：只处理你在系统照片选择器中明确选中的图片。导入时最长边压到 2560 px、转为 JPEG，并移除 EXIF 元数据；每篇记录最多 9 张。照片文件放在应用专属目录中。
 - **地图位置**：关联的地点保存为 `PlaceLocation`（名称、地址、经纬度），跟随所属记录导出到备份。地图、地点搜索与地址反查由 Apple 的 MapKit / Core Location 提供；使用这些功能时，地图瓦片、查询词、坐标或定位会按系统机制发送给 Apple。旅程正文、照片和备份不会因此上传给项目作者。点按「Apple 地图」会把该坐标交给系统「地图」App；App 自身不包含逐向导航，也没有离线地图。
-- **旧数据迁移与保护**：当前数据结构版本为 `schemaVersion = 2`。首次读取 0.1.0 的旧数据库时，会先在应用数据目录保留 `travelog.pre-v2-<时间>.json`，再迁移并写回；若副本或写入失败，会进入「数据保护模式」并保留原文件且不清理照片，不会覆盖或清理无法读取、版本不支持的数据库。保护模式下不显示常规标签页，只能在启动时的「数据保护模式」页导入兼容备份（且必须先有一份已校验的原文件恢复副本才会允许覆盖）；也可以先释放存储空间，再完全关闭并重新打开 App 让它重试读取。
+- **旧数据迁移与保护**：当前数据结构版本为 `schemaVersion = 3`。首次读取旧版数据库时，会先在应用数据目录保留对应版本前缀的 `travelog.pre-v<旧版本>-<时间>.json` 恢复副本，再迁移并写回；若副本或写入失败，会进入「数据保护模式」并保留原文件且不清理照片，不会覆盖或清理无法读取、版本不支持的数据库。保护模式下不显示常规标签页，只能在启动时的「数据保护模式」页导入兼容备份（且必须先有一份已校验的原文件恢复副本才会允许覆盖）；也可以先释放存储空间，再完全关闭并重新打开 App 让它重试读取。
 - **软删除**：旅程、记录、行程、预订和备忘都支持最近删除，保留 30 天。删除整段旅程时，它下面的内容会一起隐藏；恢复旅程后一并找回。
+- **本地通知**：提醒是设备上的一次性本地通知，不是服务器推送，也不提供后台定时同步。当规则因数据修改而改变、通知权限被撤销后又恢复，App 会在下次数据刷新、设置刷新或回到前台时核对排程。iOS 的专注模式、通知摘要、声音设置以及用户手动拒绝权限由系统管理，App 不能绕过；通知实际送达还以设备开启且未完全退出 App 的相关系统行为为准。
 - **清空数据**：不可撤销，也会清掉最近删除与照片；操作前会再次确认，建议先导出备份。
 - **备份**：导出的是可读的 JSON（照片以 Base64 内嵌），**没有加密**，请自己妥善保存。导出时会核对每张被引用的照片；若照片文件缺失或不可读，会中止导出并提示，而不是生成一份缺失照片的备份。
 - **导入**：只做加法——新增本机没有的内容，或用备份中较新的版本更新已有内容；不会清空本机较新的内容。遇到同一条记录同时存在于两边且时间相同的情况，以现有内容为准。导入 0.1.0 的旧备份时，即使旧版本较新，也不会用它缺少坐标的副本擦掉本机已有的地图位置。导入确认后会先规范化并写入数据库；若写入失败，App 会回滚本次合并、删除本次新写且未被引用的照片，并提示导入失败，不会给出成功弹窗。
@@ -97,10 +108,10 @@
 Travelog.xcodeproj/            可直接用 Xcode 打开的工程（含共享 Travelog scheme）
 .github/workflows/              GitHub Actions：云端 macOS 编译并上传未签名 IPA
 Travelog/
-  App/                         TravelogApp.swift、RootView.swift（4 个主标签）
-  Store/                       AppStore.swift、ImageStore.swift、Backup.swift、SampleData.swift
+  App/                         TravelogApp.swift、RootView.swift（4 个主标签）、AppDelegate.swift（通知前台展示与点按路由）
+  Store/                       AppStore.swift、ImageStore.swift、Backup.swift、SampleData.swift、ReminderCoordinator.swift
   DesignSystem/                Theme.swift、Components.swift、AlertCenter.swift（弹窗排队）
-  Models/                      LocalDate.swift、Models.swift、PlaceLocation.swift
+  Models/                      LocalDate.swift、Models.swift、PlaceLocation.swift、Reminders.swift、ReminderEngine.swift
   Features/
     Trips/                     旅程首页、旅程详情、旅程编辑
     Journal/                   记录列表、详情、编辑器、未归类
@@ -110,6 +121,7 @@ Travelog/
     Footprints/                足迹统计
     Search/                    全局搜索
     More/                      更多设置、回收站、数据保护模式页面
+    Reminders/                 提醒规则编辑、详情提醒卡、通知设置与通知深链
     Map/                       地图选点、地点详情卡、旅程地图与足迹地图
   Assets.xcassets/             AppIcon（1024×1024 MRI 风格山日步道插画）与 AccentColor
   Info.plist                  不使用手写文件：由 Xcode 的 GENERATE_INFOPLIST_FILE 自动生成
@@ -121,9 +133,9 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、Sideloadly 签名�
 
 技术要点：
 
-- SwiftUI + Foundation + PhotosUI + UIKit（仅用于颜色、图片处理和触感反馈）+ MapKit + Core Location，无 Swift Package、CocoaPods 或其他第三方依赖，也无需地图 API Key。
-- 单一 App target，`PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog`，`MARKETING_VERSION = 0.2.0`，`CURRENT_PROJECT_VERSION = 2`，`IPHONEOS_DEPLOYMENT_TARGET = 17.0`，`TARGETED_DEVICE_FAMILY = 1`（iPhone），`SWIFT_VERSION = 5.0`，仅竖屏；Info.plist 自动生成，并带有仅在点「使用当前位置」时使用的 `NSLocationWhenInUseUsageDescription` 文案。
-- 数据保存：`AppData`（`schemaVersion = 2`）编码成 JSON；日期与时间戳使用 ISO 8601；照片存独立文件，模型只保存 UUID。可选的 `placeLocation` 缺失时旧 JSON 仍可解码。
+- SwiftUI + Foundation + PhotosUI + UIKit（颜色、图片处理、触感反馈与 `UIApplicationDelegate`）+ UserNotifications + MapKit + Core Location，无 Swift Package、CocoaPods 或其他第三方依赖，也无需地图 API Key。
+- 单一 App target，`PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog`，`MARKETING_VERSION = 0.3.0`，`CURRENT_PROJECT_VERSION = 3`，`IPHONEOS_DEPLOYMENT_TARGET = 17.0`，`TARGETED_DEVICE_FAMILY = 1`（iPhone），`SWIFT_VERSION = 5.0`，仅竖屏；Info.plist 自动生成，并带有仅在点「使用当前位置」时使用的 `NSLocationWhenInUseUsageDescription` 文案。通知权限使用系统弹窗，无需额外的 Info.plist 声明。
+- 数据保存：`AppData`（`schemaVersion = 3`）编码成 JSON；日期与时间戳使用 ISO 8601；照片存独立文件，模型只保存 UUID。可选的 `placeLocation` 与 `reminders` 缺失时旧 JSON 仍可解码。
 - 状态管理：单个 `AppStore: ObservableObject` 通过 `.environmentObject` 注入；每次修改立即持久化，写盘失败会回到上次成功保存的快照，且仅在写入成功后才清理孤立照片。示例数据会先批量修改内存、最后一次写盘；只读保护模式会拒绝所有写入，并由 `RootView` 切换到专用的 `DataRecoveryView`。
 - 界面基于 SF Symbols 和系统字体，无外部字体或自建网络图片；地图瓦片由系统 MapKit 加载。
 
@@ -131,19 +143,19 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、Sideloadly 签名�
 
 已完成的离线校验位于 `.tools/`：
 
-- `check_swift_syntax.py`：用 tree-sitter-swift 解析全部 Swift 文件，结果为 **27 个 Swift 文件、0 个语法错误 / 缺失节点**。
-- `validate_project.py`：以 UTF-8 解析 `project.pbxproj`，确认 Sources 阶段的 27 个源文件与 `Travelog/` 磁盘文件一致、Assets.xcassets 在 Resources 阶段、Debug/Release 配置齐全、最低版本 17.0、Bundle ID / 产品名 / 支持的平台正确、App 图标为 1024×1024 RGB PNG。
+- `check_swift_syntax.py`：用 tree-sitter-swift 解析全部 Swift 文件，结果为 **33 个 Swift 文件、0 个语法错误 / 缺失节点**。
+- `validate_project.py`：以 UTF-8 解析 `project.pbxproj`，确认 Sources 阶段的 33 个源文件与 `Travelog/` 磁盘文件一致、Assets.xcassets 在 Resources 阶段、Debug/Release 配置齐全、最低版本 17.0、Bundle ID / 产品名 / 支持的平台正确、App 图标为 1024×1024 RGB PNG。
 - `validate_workflow.py`：校验 GitHub Actions 工作流的 YAML、触发条件、无签名编译参数、Payload → IPA 打包步骤及 Artifacts 上传配置。
 - `make_app_icon.py`、`generate_xcodeproj.py`：资源与工程文件可复现生成。
 
-这些是**结构、语法和静态审查**，不是完整的 iOS 编译或真机测试。本轮还做了多路只读静态代码复查，并据此修复了弹窗队列、选点搜索/反查竞态、旧备份保护、地图筛选与取景等问题。GitHub Actions 云端编译随后在 Xcode 26.6 上发现并修复了 3 个 Swift 类型错误（见提交 `3a7a7cb`），并在 [run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552) 成功生成未签名 IPA；如果后续构建失败，下载其 `xcodebuild-log` 工件里的 `xcodebuild.log` 即可定位。当前仍未完成：真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。建议逐步验证：新建旅程 → 添加记录与照片 → 强制退出重开确认数据还在 → 导出再导入备份 → 删除并恢复；地图部分再验证：载入示例 → 进入旅程地图 → 搜索选点/点地图/修改地点名/清除 → 足迹地图按年份与类型筛选 → 恢复或删除记录后检查成功弹窗按钮。
+这些是**结构、语法和静态审查**，不是完整的 iOS 编译或真机测试。0.2.0 的 GitHub Actions 云端编译已在 Xcode 26.6 上解决 3 个 Swift 类型错误（提交 `3a7a7cb`），并在 [run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552) 成功生成未签名 IPA。0.3.0 的云构建状态与真实结果见 [Actions](https://github.com/Mathys374/travelog/actions)；如果构建失败，下载其 `xcodebuild-log` 工件里的 `xcodebuild.log` 即可定位。当前仍未完成：真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。建议在真机逐步验证：新建旅程 → 添加记录与照片 → 强制退出重开确认数据还在 → 导出再导入备份 → 删除并恢复；提醒部分再验证：给未来行程/预订添加几种规则 → 查看预览与设置页状态 → 授权前保存 → 授权/拒绝后的界面 → 修改开始时间后核对提醒时间 → 前台通知与点按跳转 → 重启后查看已安排数量。
 
 ### 给后续开发者
 
 - 在 Mac 的 Xcode 里直接添加/删除源文件即可。`.tools/generate_xcodeproj.py` 是为没有 Xcode 的环境准备的生成器，**重跑它会重写工程文件并覆盖你后来在 Xcode 里设置的 Team、Bundle Identifier 等签名设置**；如在 Mac 上已手工配置签名，不要再运行它。
 - `.tools/pydeps` 中的 Python 包是 Windows 环境下安装的辅助依赖；在 Mac 上只需 Xcode，不需要安装这些包。
-- 当前版本刻意保持基础：没有 iCloud 同步、多设备协作、离线地图或逐向导航、系统通知/提醒、PDF 导出、小组件、iPad 布局或账号系统。
+- 当前版本刻意保持基础：没有 iCloud 同步、多设备协作、离线地图或逐向导航、重复/云推送提醒、PDF 导出、小组件、iPad 布局或账号系统。
 
 ## 版本
 
-`0.2.0 (2)` · 地图与弹窗修复版 · 2026-12-21
+`0.3.0 (3)` · 本地提醒版 · 2026-12-22

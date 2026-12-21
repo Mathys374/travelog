@@ -15,7 +15,7 @@
 - **Sideloadly** 在你的 Windows 电脑上使用你的 Apple ID 签名，再通过 USB 安装到 iPhone。免费 Apple ID 可用，但签名通常 **7 天后续签**。
 - GitHub Actions 云端构建已经成功跑通（2026-12-22，Xcode 26.6，[run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)，提交 `3a7a7cb`）。第一次编译曾发现 3 个本地静态检查发现不了的 Swift 类型错误，已全部修复；如果后续改动导致失败，把新的构建日志发回来继续修即可。
 
-> **版本提示（0.2.0）**：当前源码新增了 Apple 地图地点关联、旅程地图、足迹地图、弹窗按钮修复，以及只读保护/备份恢复的完整性修复。更新后的源码包是 `dist\Travelog-0.2.0-source.zip`；请把最新源码推送到 GitHub 并重新运行 Actions，得到包含这些改动的**新 IPA** 再安装。之前下载的 `Travelog-unsigned-ipa.zip` 和云构建产物是旧版，不包含本次功能。
+> **版本提示（0.3.0）**：当前源码新增了行程、预订、备忘的本地提醒，时区感知的提醒规则、系统通知权限与投递状态、通知深链，以及包含提醒的 v3 数据与备份；同时保留 0.2.0 的地图、弹窗和数据保护修复。更新后的源码包是 `dist\Travelog-0.3.0-source.zip`。请重新运行 Actions，下载本次构建的 `Travelog-unsigned-ipa` 工件（其中的 `Travelog-unsigned.ipa` 已是最新版本）；之前下载的 IPA 不包含 0.3.0 功能。升级 App 会保留本机原有数据；第一次启动时会把旧数据库迁移到 v3 并留下升级前恢复副本。
 
 > 需要准备：Windows 10/11 电脑、可登录的 GitHub 账号、可正常登录的 Apple ID（免费即可）、能传数据的 USB 线、运行 iOS 17.0 或更新系统的 iPhone。以下操作只需做一次。
 
@@ -93,10 +93,11 @@
 
 - **数据位置**：数据只存在 iPhone 上的 App 沙盒里。卸载 App、从备份恢复前不导出，都会失去本机内容；GitHub 推送的只是源码。请在重要操作前使用 App 内「更多 → 导出备份」。
 - **数据保护模式**：若 App 启动时无法安全读取、迁移或备份原数据库，会直接进入「数据保护模式」页并拒绝一切写入。此时按页面说明先释放存储空间后完全重启 App，或选择兼容的 `.json` 备份校验并确认导入；导入写入失败时不会给出成功弹窗，也不会留下半导入的数据。
-- **地图与网络**：0.2.0 的地图使用 Apple MapKit / Core Location，不需要账号或 API Key。打开地图、搜索或反查地点名称时，系统会联网向 Apple 请求地图和地点信息；只有你点「使用当前位置」时才会请求定位权限。没有网络时仍可手动输入地点文字并保存。地图相关的请求不会把旅程正文、照片或备份发给项目作者。
+- **地图与网络**：地图使用 Apple MapKit / Core Location，不需要账号或 API Key。打开地图、搜索或反查地点名称时，系统会联网向 Apple 请求地图和地点信息；只有你点「使用当前位置」时才会请求定位权限。没有网络时仍可手动输入地点文字并保存。地图相关的请求不会把旅程正文、照片或备份发给项目作者。
+- **本地提醒**：0.3.0 的提醒完全由 iPhone 上的本地通知安排，不上传服务器。第一次启用提醒时 App 会先解释用途，只有点按继续才会触发系统权限弹窗；拒绝后仍可使用 App 其他功能。签名的同一 App 覆盖安装通常保留权限与数据，但重新签名、换签名身份或卸载重装后，iOS 可能要求再次授权、也可能不再投递旧通知；请在「我的 → 通知与提醒」核对权限与已安排数量。系统专注模式、通知摘要及用户手动拒绝权限由 iOS 管理。
 - **工作流触发条件**：当前配置为推送到 `main` 自动运行，以及 Actions 页面手动 **Run workflow**。如果使用其他分支名，请在 Actions 里手动运行。
 - **安全**：不要把 Apple ID 密码、双重认证验证码、GitHub 令牌写进工程文件或聊天；Sideloadly 是第三方工具，请仅从 [sideloadly.io](https://sideloadly.io/) 下载，所有凭据只在你自己电脑上输入。
-- **状态**：0.2.0 (2) 已通过 GitHub Actions 的云端 Xcode 26.6 编译（[run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)，提交 `3a7a7cb`），生成了 arm64 未签名 IPA；本地 0.2.0 源码包也包含同一修复。尚未完成的是 Windows 上的 Sideloadly 签名、真机安装和真机运行测试。如果上次构建下载的是旧包，请重新下载最新一次运行的 Artifacts 或使用发布者提供的新 IPA。
+- **状态**：0.2.0 (2) 已通过 GitHub Actions 的云端 Xcode 26.6 编译（[run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)，提交 `3a7a7cb`），生成了 arm64 未签名 IPA。0.3.0 (3) 的本地校验结果与云构建链接见仓库 [README](https://github.com/Mathys374/travelog#readme)／[Actions](https://github.com/Mathys374/travelog/actions)。尚未完成的是 Windows 上的 Sideloadly 签名、真机安装和真机运行测试。如果下载的是旧包，请重新下载最新一次运行的 Artifacts。
 
 ## 官方参考
 

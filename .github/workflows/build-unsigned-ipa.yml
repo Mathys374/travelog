@@ -19,7 +19,10 @@ concurrency:
 jobs:
   build-unsigned-ipa:
     name: Build Travelog for iPhone (unsigned)
-    runs-on: macos-latest
+    # Pin the Intel image instead of macos-latest: this public repository has
+    # seen long arm64 queue waits, while the macOS 15 Intel image includes
+    # full Xcode and still cross-compiles the generic arm64 iPhone device slice.
+    runs-on: macos-15-intel
     timeout-minutes: 30
 
     steps:
