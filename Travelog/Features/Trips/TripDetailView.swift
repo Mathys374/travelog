@@ -35,6 +35,7 @@ private enum TripActiveSheet: Identifiable {
     case editReservation(Reservation)
     case newMemo
     case editMemo(Memo)
+    case tripMap
 
     var id: String {
         switch self {
@@ -46,6 +47,7 @@ private enum TripActiveSheet: Identifiable {
         case .editReservation(let item): return "reservation-\(item.id.uuidString)"
         case .newMemo: return "newMemo"
         case .editMemo(let memo): return "memo-\(memo.id.uuidString)"
+        case .tripMap: return "tripMap"
         }
     }
 }
@@ -118,7 +120,7 @@ struct TripDetailView: View {
         ) {
             Button("移到最近删除", role: .destructive) {
                 store.softDeleteTrip(tripID)
-                dismiss()
+                if store.saveError == nil { dismiss() }
             }
             Button("取消", role: .cancel) { }
         } message: {
@@ -130,6 +132,14 @@ struct TripDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header(trip)
+                MapEntryCard(
+                    systemName: "map.fill",
+                    title: "旅程地图",
+                    subtitle: mapEntrySubtitle(for: trip),
+                    tint: Theme.accent
+                ) {
+                    activeSheet = .tripMap
+                }
                 sectionPicker
                 selectedContent(trip)
             }
@@ -386,6 +396,13 @@ struct TripDetailView: View {
 
     // MARK: Actions
 
+    private func mapEntrySubtitle(for trip: Trip) -> String {
+        let count = TravelMapData.points(forTrip: trip, store: store).count
+        return count == 0
+            ? "给记录、行程、预订或目的地选点，点亮第一处位置"
+            : "\(count) 个位置已点亮，轻点查看旅程地图"
+    }
+
     private func suggestedDay(for trip: Trip) -> LocalDate {
         let today = LocalDate(Date(), in: trip.timeZone)
         return trip.contains(today) ? today : trip.startLocalDate
@@ -433,6 +450,8 @@ struct TripDetailView: View {
             NavigationStack {
                 MemoEditorView(memo: memo, tripID: memo.tripID)
             }
+        case .tripMap:
+            TripMapView(tripID: trip.id)
         }
     }
 }

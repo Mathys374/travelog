@@ -52,59 +52,198 @@ final class AppStore: ObservableObject {
     @Published private(set) var data: AppData
     @Published var saveError: String?
     @Published var loadNotice: String?
+    /// The database could not be loaded or safely migrated. The original file
+    /// is kept intact, and every ordinary mutation is rejected while this is
+    /// true. A validated backup import is the only write allowed to leave this
+    /// mode, and only when a verified recovery copy of the original exists.
+    @Published private(set) var isReadOnly = false
 
     let databaseURL: URL
+    private var allowsProtectedDatabaseReplacement = false
+    /// Last state known to be on disk. A failed write restores this snapshot so
+    /// the UI never keeps a mutation that the database rejected.
+    private var lastSavedData: AppData
+    private var isBatchingChanges = false
+
+    static let readOnlyMessage = "当前为数据保护模式，未写入本机数据库。原文件已保留，请先导入兼容的备份。"
+
+    /// True while the recovery screen can safely replace the protected
+    /// database. A verified copy of the original file is required first so a
+    /// failed migration or unsupported-version database is never lost.
+    var canImportRecoveryBackup: Bool {
+        !isReadOnly || allowsProtectedDatabaseReplacement
+    }
 
     init(databaseURL: URL = AppPaths.databaseURL) {
         AppPaths.prepare()
         self.databaseURL = databaseURL
         let loaded = Self.read(from: databaseURL)
         self.data = loaded.data
+        self.lastSavedData = loaded.data
         self.loadNotice = loaded.notice
-        purgeExpiredTrash()
-        cleanupOrphanImages()
+        self.isReadOnly = loaded.isProtected
+        self.allowsProtectedDatabaseReplacement = loaded.allowsReplacement
+        if !loaded.isProtected {
+            purgeExpiredTrash()
+            cleanupOrphanImages()
+        }
     }
 
     // MARK: Persistence
 
-    private static func read(from url: URL) -> (data: AppData, notice: String?) {
+    private static func read(from url: URL) -> (
+        data: AppData,
+        notice: String?,
+        isProtected: Bool,
+        allowsReplacement: Bool
+    ) {
         let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: url.path) else { return (AppData(), nil) }
+        guard fileManager.fileExists(atPath: url.path) else { return (AppData(), nil, false, false) }
         do {
             let raw = try Data(contentsOf: url)
-            if raw.isEmpty { return (AppData(), nil) }
+            if raw.isEmpty { return (AppData(), nil, false, false) }
             let decoded = try AppCoding.decoder().decode(AppData.self, from: raw)
-            guard decoded.schemaVersion == 1 else {
-                return (AppData(), "本地数据版本为 \(decoded.schemaVersion)，当前版本只支持数据版本 1。原文件已保留。")
+            guard (1...AppData.currentSchemaVersion).contains(decoded.schemaVersion) else {
+                // Keep a verified recovery copy before allowing a compatible
+                // backup import to replace the original database.
+                let recoveryURL = Self.makeRecoveryCopy(of: url, prefix: "unsupported")
+                let notice: String
+                if let recoveryURL {
+                    notice = "本地数据版本为 \(decoded.schemaVersion)，当前版本支持数据版本 1 到 \(AppData.currentSchemaVersion)。原文件已保留，并另存了恢复副本 \(recoveryURL.lastPathComponent)。本次不会自动写入；请导入兼容的备份恢复。"
+                } else {
+                    notice = "本地数据版本为 \(decoded.schemaVersion)，当前版本支持数据版本 1 到 \(AppData.currentSchemaVersion)。原文件已保留，但未能另存恢复副本；为保护原文件，本次不会写入，也暂不允许导入覆盖。请先释放存储空间后重新打开 App。"
+                }
+                return (
+                    AppData(),
+                    notice,
+                    true,
+                    recoveryURL != nil
+                )
             }
-            return (decoded, nil)
+            if decoded.schemaVersion < AppData.currentSchemaVersion {
+                var migrated = decoded
+                migrated.schemaVersion = AppData.currentSchemaVersion
+                guard let backupURL = Self.makeRecoveryCopy(of: url, prefix: "pre-v2") else {
+                    return (
+                        decoded,
+                        "已读取版本 1 数据，但未能保存升级前副本。为保护原文件，本次不升级、不清理照片，也不允许用导入覆盖原数据库。请先释放存储空间后重新打开 App 再试。",
+                        true,
+                        false
+                    )
+                }
+                do {
+                    let encoded = try AppCoding.encoder().encode(migrated)
+                    try encoded.write(to: url, options: .atomic)
+                } catch {
+                    return (
+                        migrated,
+                        "已读取本机数据，但升级到版本 \(AppData.currentSchemaVersion) 时写入失败：\(error.localizedDescription)。原文件保持不变，已保留升级前副本 \(backupURL.lastPathComponent)，本次不会写入新的修改；可以导入兼容的备份恢复。",
+                        true,
+                        true
+                    )
+                }
+                return (migrated, nil, false, false)
+            }
+            return (decoded, nil, false, false)
         } catch {
-            let stamp = Int(Date().timeIntervalSince1970)
-            let recoveryURL = url.deletingLastPathComponent()
-                .appendingPathComponent("travelog.recovery-\(stamp).json")
-            try? fileManager.copyItem(at: url, to: recoveryURL)
+            let recoveryURL = Self.makeRecoveryCopy(of: url, prefix: "recovery")
+            if let recoveryURL {
+                return (
+                    AppData(),
+                    "读取本地数据失败，已保留恢复副本 \(recoveryURL.lastPathComponent)。为避免覆盖原文件，本次不清理照片；你可以导入兼容的备份恢复。",
+                    true,
+                    true
+                )
+            }
             return (
                 AppData(),
-                "读取本地数据失败，已保留恢复副本 \(recoveryURL.lastPathComponent)。你可以在设置中导入备份。"
+                "读取本地数据失败，且未能另存恢复副本。为避免覆盖唯一原文件，本次不会写入或清理照片，也暂不允许导入覆盖。请先释放存储空间后重新打开 App。",
+                true,
+                false
             )
         }
     }
 
-    func persist() {
+    /// Copies a database that cannot be safely opened. A unique suffix avoids
+    /// overwriting an earlier recovery copy created during the same second.
+    private static func makeRecoveryCopy(of url: URL, prefix: String) -> URL? {
+        let stamp = Int(Date().timeIntervalSince1970)
+        let suffix = UUID().uuidString.prefix(8).lowercased()
+        let destination = url.deletingLastPathComponent()
+            .appendingPathComponent("travelog.\(prefix)-\(stamp)-\(suffix).json")
+        do {
+            try FileManager.default.copyItem(at: url, to: destination)
+            return destination
+        } catch {
+            return nil
+        }
+    }
+
+    /// Call at the start of every mutation, before touching in-memory data.
+    private func ensureWritable() -> Bool {
+        guard !isReadOnly else {
+            saveError = Self.readOnlyMessage
+            return false
+        }
+        return true
+    }
+
+    @discardableResult
+    func persist() -> Bool {
+        if isBatchingChanges { return true }
+        guard !isReadOnly else {
+            saveError = Self.readOnlyMessage
+            return false
+        }
         do {
             let directory = databaseURL.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let encoded = try AppCoding.encoder().encode(data)
             try encoded.write(to: databaseURL, options: .atomic)
             saveError = nil
+            lastSavedData = data
+            return true
         } catch {
+            data = lastSavedData
             saveError = "保存失败：\(error.localizedDescription)"
+            return false
         }
+    }
+
+    /// Takes the latest write error so the editor that triggered it can show
+    /// the message in its own alert without also raising the root alert.
+    @discardableResult
+    func takeSaveError() -> String? {
+        guard let message = saveError else { return nil }
+        saveError = nil
+        return message
+    }
+
+    /// Runs several mutations as one atomic unit: intermediate `persist()` calls
+    /// are held in memory and the database is written once at the end. A failed
+    /// write restores the snapshot from before the batch.
+    @discardableResult
+    func performBatch(_ updates: () -> Void) -> Bool {
+        guard ensureWritable() else { return false }
+        guard !isBatchingChanges else {
+            updates()
+            return saveError == nil
+        }
+        let original = data
+        isBatchingChanges = true
+        updates()
+        isBatchingChanges = false
+        guard persist() else {
+            data = original
+            return false
+        }
+        return true
     }
 
     /// Deletes image files that are no longer referenced by any record,
     /// including records that are still in the trash.
     func cleanupOrphanImages() {
+        guard !isReadOnly else { return }
         let referenced = Set(data.journalEntries.flatMap { $0.imageIDs })
         ImageStore.shared.deleteOrphans(referenced: referenced)
     }
@@ -112,6 +251,7 @@ final class AppStore: ObservableObject {
     /// Permanently removes items that have been in the trash for over 30 days.
     /// Runs at launch and whenever the store is asked to refresh expired trash.
     func purgeExpiredTrash(now: Date = Date()) {
+        guard ensureWritable() else { return }
         let cutoff = now.addingTimeInterval(-Self.trashLifetime)
         var mutated = false
 
@@ -155,16 +295,22 @@ final class AppStore: ObservableObject {
         data.memos.removeAll { isExpired($0.deletedAt) }
         if data.memos.count != memosBefore { mutated = true }
 
-        if mutated {
-            persist()
+        if mutated, persist() {
             cleanupOrphanImages()
         }
     }
 
-    func clearAllData() {
+    @discardableResult
+    func clearAllData() -> Bool {
+        guard ensureWritable() else { return false }
+        let original = data
         data = AppData()
-        persist()
+        guard persist() else {
+            data = original
+            return false
+        }
         cleanupOrphanImages()
+        return true
     }
 
     // MARK: Visibility and read helpers
@@ -402,6 +548,7 @@ final class AppStore: ObservableObject {
 
     @discardableResult
     func addTrip(_ trip: Trip) -> UUID {
+        guard ensureWritable() else { return trip.id }
         var value = trip
         let now = Date()
         value.createdAt = now
@@ -413,6 +560,7 @@ final class AppStore: ObservableObject {
     }
 
     func updateTrip(_ trip: Trip) {
+        guard ensureWritable() else { return }
         guard let index = data.trips.firstIndex(where: { $0.id == trip.id }) else { return }
         var value = trip
         value.createdAt = data.trips[index].createdAt
@@ -423,6 +571,7 @@ final class AppStore: ObservableObject {
     }
 
     func softDeleteTrip(_ id: UUID) {
+        guard ensureWritable() else { return }
         guard let index = data.trips.firstIndex(where: { $0.id == id }) else { return }
         let now = Date()
         data.trips[index].deletedAt = now
@@ -434,6 +583,7 @@ final class AppStore: ObservableObject {
 
     @discardableResult
     func addEntry(_ entry: JournalEntry) -> UUID {
+        guard ensureWritable() else { return entry.id }
         var value = entry
         let now = Date()
         value.createdAt = now
@@ -445,17 +595,20 @@ final class AppStore: ObservableObject {
     }
 
     func updateEntry(_ entry: JournalEntry) {
+        guard ensureWritable() else { return }
         guard let index = data.journalEntries.firstIndex(where: { $0.id == entry.id }) else { return }
         var value = entry
         value.createdAt = data.journalEntries[index].createdAt
         value.deletedAt = data.journalEntries[index].deletedAt
         value.updatedAt = Date()
         data.journalEntries[index] = value
-        persist()
-        cleanupOrphanImages()
+        if persist() {
+            cleanupOrphanImages()
+        }
     }
 
     func toggleFavorite(_ id: UUID) {
+        guard ensureWritable() else { return }
         guard let index = data.journalEntries.firstIndex(where: { $0.id == id }) else { return }
         data.journalEntries[index].isFavorite.toggle()
         data.journalEntries[index].updatedAt = Date()
@@ -463,6 +616,7 @@ final class AppStore: ObservableObject {
     }
 
     func softDeleteEntry(_ id: UUID) {
+        guard ensureWritable() else { return }
         guard let index = data.journalEntries.firstIndex(where: { $0.id == id }) else { return }
         let now = Date()
         data.journalEntries[index].deletedAt = now
@@ -471,6 +625,7 @@ final class AppStore: ObservableObject {
     }
 
     func assignEntry(_ id: UUID, to tripID: UUID?) {
+        guard ensureWritable() else { return }
         guard let index = data.journalEntries.firstIndex(where: { $0.id == id }) else { return }
         if let tripID, !activeTripIDs.contains(tripID) { return }
         data.journalEntries[index].tripID = tripID
@@ -482,6 +637,7 @@ final class AppStore: ObservableObject {
 
     @discardableResult
     func addItinerary(_ item: ItineraryItem) -> UUID {
+        guard ensureWritable() else { return item.id }
         var value = item
         let now = Date()
         value.createdAt = now
@@ -493,6 +649,7 @@ final class AppStore: ObservableObject {
     }
 
     func updateItinerary(_ item: ItineraryItem) {
+        guard ensureWritable() else { return }
         guard let index = data.itineraryItems.firstIndex(where: { $0.id == item.id }) else { return }
         var value = item
         value.createdAt = data.itineraryItems[index].createdAt
@@ -503,6 +660,7 @@ final class AppStore: ObservableObject {
     }
 
     func softDeleteItinerary(_ id: UUID) {
+        guard ensureWritable() else { return }
         guard let index = data.itineraryItems.firstIndex(where: { $0.id == id }) else { return }
         let now = Date()
         data.itineraryItems[index].deletedAt = now
@@ -514,6 +672,7 @@ final class AppStore: ObservableObject {
 
     @discardableResult
     func addReservation(_ item: Reservation) -> UUID {
+        guard ensureWritable() else { return item.id }
         var value = item
         let now = Date()
         value.createdAt = now
@@ -525,6 +684,7 @@ final class AppStore: ObservableObject {
     }
 
     func updateReservation(_ item: Reservation) {
+        guard ensureWritable() else { return }
         guard let index = data.reservations.firstIndex(where: { $0.id == item.id }) else { return }
         var value = item
         value.createdAt = data.reservations[index].createdAt
@@ -535,6 +695,7 @@ final class AppStore: ObservableObject {
     }
 
     func setReservationStatus(_ id: UUID, _ status: ReservationStatus) {
+        guard ensureWritable() else { return }
         guard let index = data.reservations.firstIndex(where: { $0.id == id }) else { return }
         data.reservations[index].status = status
         data.reservations[index].updatedAt = Date()
@@ -542,6 +703,7 @@ final class AppStore: ObservableObject {
     }
 
     func softDeleteReservation(_ id: UUID) {
+        guard ensureWritable() else { return }
         guard let index = data.reservations.firstIndex(where: { $0.id == id }) else { return }
         let now = Date()
         data.reservations[index].deletedAt = now
@@ -553,6 +715,7 @@ final class AppStore: ObservableObject {
 
     @discardableResult
     func addMemo(_ memo: Memo) -> UUID {
+        guard ensureWritable() else { return memo.id }
         var value = memo
         let now = Date()
         value.createdAt = now
@@ -564,6 +727,7 @@ final class AppStore: ObservableObject {
     }
 
     func updateMemo(_ memo: Memo) {
+        guard ensureWritable() else { return }
         guard let index = data.memos.firstIndex(where: { $0.id == memo.id }) else { return }
         var value = memo
         value.createdAt = data.memos[index].createdAt
@@ -574,6 +738,7 @@ final class AppStore: ObservableObject {
     }
 
     func toggleMemoPinned(_ id: UUID) {
+        guard ensureWritable() else { return }
         guard let index = data.memos.firstIndex(where: { $0.id == id }) else { return }
         data.memos[index].isPinned.toggle()
         data.memos[index].updatedAt = Date()
@@ -581,6 +746,7 @@ final class AppStore: ObservableObject {
     }
 
     func toggleMemoArchived(_ id: UUID) {
+        guard ensureWritable() else { return }
         guard let index = data.memos.firstIndex(where: { $0.id == id }) else { return }
         data.memos[index].isArchived.toggle()
         data.memos[index].updatedAt = Date()
@@ -588,6 +754,7 @@ final class AppStore: ObservableObject {
     }
 
     func assignMemo(_ id: UUID, to tripID: UUID?) {
+        guard ensureWritable() else { return }
         guard let index = data.memos.firstIndex(where: { $0.id == id }) else { return }
         if let tripID, !activeTripIDs.contains(tripID) { return }
         data.memos[index].tripID = tripID
@@ -596,6 +763,7 @@ final class AppStore: ObservableObject {
     }
 
     func softDeleteMemo(_ id: UUID) {
+        guard ensureWritable() else { return }
         guard let index = data.memos.firstIndex(where: { $0.id == id }) else { return }
         let now = Date()
         data.memos[index].deletedAt = now
@@ -604,6 +772,7 @@ final class AppStore: ObservableObject {
     }
 
     func addChecklistItem(to memoID: UUID, text: String) {
+        guard ensureWritable() else { return }
         let trimmed = text.trimmed
         guard !trimmed.isEmpty,
               let index = data.memos.firstIndex(where: { $0.id == memoID }) else { return }
@@ -613,6 +782,7 @@ final class AppStore: ObservableObject {
     }
 
     func toggleChecklistItem(memoID: UUID, itemID: UUID) {
+        guard ensureWritable() else { return }
         guard let memoIndex = data.memos.firstIndex(where: { $0.id == memoID }),
               let itemIndex = data.memos[memoIndex].items.firstIndex(where: { $0.id == itemID }) else { return }
         data.memos[memoIndex].items[itemIndex].isDone.toggle()
@@ -623,6 +793,7 @@ final class AppStore: ObservableObject {
     }
 
     func deleteChecklistItem(memoID: UUID, itemID: UUID) {
+        guard ensureWritable() else { return }
         guard let memoIndex = data.memos.firstIndex(where: { $0.id == memoID }) else { return }
         data.memos[memoIndex].items.removeAll { $0.id == itemID }
         data.memos[memoIndex].updatedAt = Date()
@@ -631,36 +802,40 @@ final class AppStore: ObservableObject {
 
     // MARK: Trash mutations
 
-    func restoreTrashItem(_ item: TrashItem) {
+    @discardableResult
+    func restoreTrashItem(_ item: TrashItem) -> Bool {
+        guard ensureWritable() else { return false }
         let now = Date()
         switch item.kind {
         case .trip:
-            guard let index = data.trips.firstIndex(where: { $0.id == item.entityID }) else { return }
+            guard let index = data.trips.firstIndex(where: { $0.id == item.entityID }) else { return false }
             data.trips[index].deletedAt = nil
             data.trips[index].updatedAt = now
         case .entry:
-            guard let index = data.journalEntries.firstIndex(where: { $0.id == item.entityID }) else { return }
+            guard let index = data.journalEntries.firstIndex(where: { $0.id == item.entityID }) else { return false }
             data.journalEntries[index].deletedAt = nil
             data.journalEntries[index].updatedAt = now
         case .itinerary:
-            guard let index = data.itineraryItems.firstIndex(where: { $0.id == item.entityID }) else { return }
+            guard let index = data.itineraryItems.firstIndex(where: { $0.id == item.entityID }) else { return false }
             data.itineraryItems[index].deletedAt = nil
             data.itineraryItems[index].updatedAt = now
         case .reservation:
-            guard let index = data.reservations.firstIndex(where: { $0.id == item.entityID }) else { return }
+            guard let index = data.reservations.firstIndex(where: { $0.id == item.entityID }) else { return false }
             data.reservations[index].deletedAt = nil
             data.reservations[index].updatedAt = now
         case .memo:
-            guard let index = data.memos.firstIndex(where: { $0.id == item.entityID }) else { return }
+            guard let index = data.memos.firstIndex(where: { $0.id == item.entityID }) else { return false }
             data.memos[index].deletedAt = nil
             data.memos[index].updatedAt = now
         }
-        persist()
+        return persist()
     }
 
     /// Permanently removes one trash entry. Deleting a trip also removes all
     /// records that belong to it, exactly like emptying that group from trash.
-    func purgeTrashItem(_ item: TrashItem) {
+    @discardableResult
+    func purgeTrashItem(_ item: TrashItem) -> Bool {
+        guard ensureWritable() else { return false }
         switch item.kind {
         case .trip:
             let tripID = item.entityID
@@ -678,8 +853,9 @@ final class AppStore: ObservableObject {
         case .memo:
             data.memos.removeAll { $0.id == item.entityID }
         }
-        persist()
+        guard persist() else { return false }
         cleanupOrphanImages()
+        return true
     }
 }
 
@@ -715,20 +891,100 @@ extension AppStore {
         guard envelope.format == BackupEnvelope.formatIdentifier else {
             throw TravelogBackupError.invalidFormat
         }
-        guard envelope.schemaVersion == 1, envelope.data.schemaVersion == 1 else {
+        let supportedVersions = 1...AppData.currentSchemaVersion
+        guard supportedVersions.contains(envelope.schemaVersion),
+              supportedVersions.contains(envelope.data.schemaVersion) else {
             throw TravelogBackupError.unsupportedVersion
         }
-        return envelope
+        var migratedData = envelope.data
+        // If either version marker describes a schema-1 payload, its missing
+        // placeLocation values must not wipe coordinates on a schema-2 phone.
+        let originalVersion = min(envelope.schemaVersion, envelope.data.schemaVersion)
+        migratedData.schemaVersion = AppData.currentSchemaVersion
+        return BackupEnvelope(
+            data: migratedData,
+            images: envelope.imageDictionary,
+            exportedAt: envelope.exportedAt,
+            sourceSchemaVersion: envelope.sourceSchemaVersion ?? originalVersion
+        )
     }
 
     /// Merge-only import. A record is replaced only by an incoming record with a
     /// strictly newer updatedAt; everything else on this phone is preserved.
     func importBackup(_ envelope: BackupEnvelope) -> ImportSummary {
-        let trips = Self.merge(&data.trips, incoming: envelope.data.trips, id: { $0.id }, updatedAt: { $0.updatedAt })
-        let entries = Self.merge(&data.journalEntries, incoming: envelope.data.journalEntries, id: { $0.id }, updatedAt: { $0.updatedAt })
-        let itinerary = Self.merge(&data.itineraryItems, incoming: envelope.data.itineraryItems, id: { $0.id }, updatedAt: { $0.updatedAt })
-        let reservations = Self.merge(&data.reservations, incoming: envelope.data.reservations, id: { $0.id }, updatedAt: { $0.updatedAt })
-        let memos = Self.merge(&data.memos, incoming: envelope.data.memos, id: { $0.id }, updatedAt: { $0.updatedAt })
+        let wasReadOnly = isReadOnly
+        let originalAllowsReplacement = allowsProtectedDatabaseReplacement
+        guard !wasReadOnly || originalAllowsReplacement else {
+            return ImportSummary(
+                saved: false,
+                added: 0,
+                updated: 0,
+                skipped: 0,
+                imagesAdded: 0,
+                imagesFailed: 0,
+                errorMessage: "当前处于只读保护模式，而且还没有为原数据库保存恢复副本，因此不会覆盖它。请先释放存储空间，再重新打开 App 后重试导入。"
+            )
+        }
+
+        let originalData = data
+        let originalSaveError = saveError
+        let originalLoadNotice = loadNotice
+        let isLegacyPayload = (envelope.sourceSchemaVersion ?? envelope.schemaVersion) < AppData.currentSchemaVersion
+        let trips = Self.merge(
+            &data.trips,
+            incoming: envelope.data.trips,
+            id: { $0.id },
+            updatedAt: { $0.updatedAt },
+            preserve: { candidate, existing in
+                guard isLegacyPayload, candidate.placeLocation == nil else { return candidate }
+                var merged = candidate
+                merged.placeLocation = existing.placeLocation
+                return merged
+            }
+        )
+        let entries = Self.merge(
+            &data.journalEntries,
+            incoming: envelope.data.journalEntries,
+            id: { $0.id },
+            updatedAt: { $0.updatedAt },
+            preserve: { candidate, existing in
+                guard isLegacyPayload, candidate.placeLocation == nil else { return candidate }
+                var merged = candidate
+                merged.placeLocation = existing.placeLocation
+                return merged
+            }
+        )
+        let itinerary = Self.merge(
+            &data.itineraryItems,
+            incoming: envelope.data.itineraryItems,
+            id: { $0.id },
+            updatedAt: { $0.updatedAt },
+            preserve: { candidate, existing in
+                guard isLegacyPayload, candidate.placeLocation == nil else { return candidate }
+                var merged = candidate
+                merged.placeLocation = existing.placeLocation
+                return merged
+            }
+        )
+        let reservations = Self.merge(
+            &data.reservations,
+            incoming: envelope.data.reservations,
+            id: { $0.id },
+            updatedAt: { $0.updatedAt },
+            preserve: { candidate, existing in
+                guard isLegacyPayload, candidate.placeLocation == nil else { return candidate }
+                var merged = candidate
+                merged.placeLocation = existing.placeLocation
+                return merged
+            }
+        )
+        let memos = Self.merge(
+            &data.memos,
+            incoming: envelope.data.memos,
+            id: { $0.id },
+            updatedAt: { $0.updatedAt },
+            preserve: { candidate, _ in candidate }
+        )
 
         var added = 0
         var updated = 0
@@ -741,23 +997,54 @@ extension AppStore {
 
         var imagesAdded = 0
         var imagesFailed = 0
+        var writtenImageIDs: [UUID] = []
         for (id, bytes) in envelope.imageDictionary where !ImageStore.shared.exists(id: id) {
             do {
                 try ImageStore.shared.writeJPEG(bytes, id: id)
                 imagesAdded += 1
+                writtenImageIDs.append(id)
             } catch {
                 imagesFailed += 1
             }
         }
 
-        persist()
+        // An explicit, validated import is the user's recovery path from the
+        // read-only protection mode. Normalize the stored schema before the
+        // write so a recovered database does not trigger migration again on
+        // the next launch. If the write fails, roll back every in-memory and
+        // on-disk change instead of reporting a successful import.
+        data.schemaVersion = AppData.currentSchemaVersion
+        isReadOnly = false
+        let saved = persist()
+        guard saved else {
+            let failureMessage = saveError ?? "写入本机数据库失败。"
+            data = originalData
+            isReadOnly = wasReadOnly
+            allowsProtectedDatabaseReplacement = originalAllowsReplacement
+            saveError = originalSaveError
+            loadNotice = originalLoadNotice
+            ImageStore.shared.delete(writtenImageIDs)
+            return ImportSummary(
+                saved: false,
+                added: 0,
+                updated: 0,
+                skipped: 0,
+                imagesAdded: 0,
+                imagesFailed: 0,
+                errorMessage: "导入未写入，本机数据保持不变。\n\n\(failureMessage)"
+            )
+        }
+        allowsProtectedDatabaseReplacement = false
+        loadNotice = nil
         cleanupOrphanImages()
         return ImportSummary(
+            saved: true,
             added: added,
             updated: updated,
             skipped: skipped,
             imagesAdded: imagesAdded,
-            imagesFailed: imagesFailed
+            imagesFailed: imagesFailed,
+            errorMessage: nil
         )
     }
 
@@ -765,7 +1052,8 @@ extension AppStore {
         _ local: inout [T],
         incoming: [T],
         id: (T) -> UUID,
-        updatedAt: (T) -> Date
+        updatedAt: (T) -> Date,
+        preserve: (T, T) -> T
     ) -> (added: Int, updated: Int, skipped: Int) {
         var added = 0
         var updated = 0
@@ -774,7 +1062,7 @@ extension AppStore {
             let candidateID = id(candidate)
             if let index = local.firstIndex(where: { id($0) == candidateID }) {
                 if updatedAt(candidate) > updatedAt(local[index]) {
-                    local[index] = candidate
+                    local[index] = preserve(candidate, local[index])
                     updated += 1
                 } else {
                     skipped += 1

@@ -14,6 +14,7 @@ struct TripEditorView: View {
     @State private var endDate: LocalDate
     @State private var timeZoneID: String
     @State private var colorToken: String
+    @State private var placeLocation: PlaceLocation?
     @State private var validationMessage: String?
 
     init(trip: Trip? = nil) {
@@ -27,13 +28,19 @@ struct TripEditorView: View {
         _endDate = State(initialValue: trip?.endLocalDate ?? today.adding(days: 4))
         _timeZoneID = State(initialValue: trip?.timeZoneID ?? TimeZone.current.identifier)
         _colorToken = State(initialValue: trip?.colorToken ?? TripPalette.teal.rawValue)
+        _placeLocation = State(initialValue: trip?.placeLocation)
     }
 
     var body: some View {
         Form {
             Section("基本信息") {
                 TextField("旅程名称，例如：东京五日", text: $title)
-                TextField("目的地，例如：东京", text: $destinationName)
+                PlaceLocationField(
+                    placeholder: "目的地，例如：东京",
+                    locationName: $destinationName,
+                    placeLocation: $placeLocation,
+                    suggestedCenter: placeLocation?.coordinate
+                )
                 TextField("同行的人（可选）", text: $companions)
             }
 
@@ -157,6 +164,7 @@ struct TripEditorView: View {
             trip.companions = companions.trimmed
             trip.summary = summary.trimmed
             trip.colorToken = colorToken
+            trip.placeLocation = placeLocation
             store.updateTrip(trip)
         } else {
             let trip = Trip(
@@ -167,9 +175,14 @@ struct TripEditorView: View {
                 timeZoneID: timeZoneID,
                 companions: companions.trimmed,
                 summary: summary.trimmed,
-                colorToken: colorToken
+                colorToken: colorToken,
+                placeLocation: placeLocation
             )
             store.addTrip(trip)
+        }
+        if let message = store.takeSaveError() {
+            validationMessage = message
+            return
         }
         Haptics.success()
         dismiss()

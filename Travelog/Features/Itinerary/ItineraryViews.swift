@@ -108,10 +108,13 @@ struct ItineraryRow: View {
                     .font(.headline)
                     .foregroundStyle(Theme.textPrimary)
                     .multilineTextAlignment(.leading)
-                if !item.locationName.trimmed.isEmpty {
-                    Label(item.locationName, systemImage: "mappin")
+                if !item.locationName.trimmed.isEmpty || item.placeLocation != nil {
+                    Label(
+                        item.locationName.trimmed.isEmpty ? (item.placeLocation?.displayName ?? "地图位置") : item.locationName,
+                        systemImage: item.placeLocation == nil ? "mappin" : "mappin.circle.fill"
+                    )
                         .font(.caption)
-                        .foregroundStyle(Theme.textSecondary)
+                        .foregroundStyle(item.placeLocation == nil ? Theme.textSecondary : Theme.accent)
                         .lineLimit(2)
                 }
                 if !item.notes.trimmed.isEmpty {
@@ -163,6 +166,7 @@ struct ItineraryEditorView: View {
     @State private var hasEndTime: Bool
     @State private var endTime: Date
     @State private var locationName: String
+    @State private var placeLocation: PlaceLocation?
     @State private var notes: String
     @State private var validationMessage: String?
 
@@ -192,6 +196,7 @@ struct ItineraryEditorView: View {
         _hasEndTime = State(initialValue: item?.endAt != nil)
         _endTime = State(initialValue: item?.endAt ?? start.addingTimeInterval(3600))
         _locationName = State(initialValue: item?.locationName ?? "")
+        _placeLocation = State(initialValue: item?.placeLocation)
         _notes = State(initialValue: item?.notes ?? "")
     }
 
@@ -204,7 +209,12 @@ struct ItineraryEditorView: View {
                         Label(kind.label, systemImage: kind.symbol).tag(kind)
                     }
                 }
-                TextField("地点（可选）", text: $locationName)
+                PlaceLocationField(
+                    placeholder: "地点（可选）",
+                    locationName: $locationName,
+                    placeLocation: $placeLocation,
+                    suggestedCenter: trip.placeLocation?.coordinate
+                )
             }
 
             Section("日期与时间") {
@@ -302,6 +312,7 @@ struct ItineraryEditorView: View {
             item.endAt = endAt
             item.timeZoneID = trip.timeZoneID
             item.locationName = locationName.trimmed
+            item.placeLocation = placeLocation
             item.notes = notes.trimmed
             store.updateItinerary(item)
         } else {
@@ -315,9 +326,14 @@ struct ItineraryEditorView: View {
                 endAt: endAt,
                 timeZoneID: trip.timeZoneID,
                 locationName: locationName.trimmed,
+                placeLocation: placeLocation,
                 notes: notes.trimmed
             )
             store.addItinerary(item)
+        }
+        if let message = store.takeSaveError() {
+            validationMessage = message
+            return
         }
         Haptics.success()
         dismiss()

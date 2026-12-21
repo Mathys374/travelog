@@ -9,6 +9,9 @@ build/
 *.xcarchive
 *.xcresult
 *.ipa
+# Unzipped/downloaded unsigned build from the local Windows install flow
+Travelog-unsigned-ipa/
+Travelog-unsigned-ipa.zip
 
 # User-specific Xcode state
 xcuserdata/

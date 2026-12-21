@@ -313,7 +313,7 @@ struct EntryDetailView: View {
         ) {
             Button("移到最近删除", role: .destructive) {
                 store.softDeleteEntry(entryID)
-                dismiss()
+                if store.saveError == nil { dismiss() }
             }
             Button("取消", role: .cancel) { }
         } message: {
@@ -335,6 +335,9 @@ struct EntryDetailView: View {
                     tagsView(entry)
                 }
                 infoCard(entry)
+                if let place = entry.placeLocation, place.isValidCoordinate {
+                    PlaceDetailCard(place: place, tint: Theme.accent)
+                }
             }
             .padding(.horizontal, Theme.pagePadding)
             .padding(.top, 10)
@@ -369,10 +372,15 @@ struct EntryDetailView: View {
             .font(.subheadline)
             .foregroundStyle(Theme.textSecondary)
 
-            if !entry.locationName.trimmed.isEmpty {
-                Label(entry.locationName, systemImage: "mappin.and.ellipse")
+            if !entry.locationName.trimmed.isEmpty || entry.placeLocation != nil {
+                Label(
+                    entry.locationName.trimmed.isEmpty
+                        ? (entry.placeLocation?.displayName ?? "地图位置")
+                        : entry.locationName,
+                    systemImage: entry.placeLocation == nil ? "mappin.and.ellipse" : "mappin.circle.fill"
+                )
                     .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
+                    .foregroundStyle(entry.placeLocation == nil ? Theme.textSecondary : Theme.accent)
             }
 
             if let trip = store.trip(id: entry.tripID) {
@@ -528,6 +536,7 @@ struct EntryEditorView: View {
     @State private var occurredAt: Date
     @State private var timeZoneID: String
     @State private var locationName: String
+    @State private var placeLocation: PlaceLocation?
     @State private var mood: Mood?
     @State private var tagsText: String
     @State private var isFavorite: Bool
@@ -547,6 +556,7 @@ struct EntryEditorView: View {
         _occurredAt = State(initialValue: entry?.occurredAt ?? Date())
         _timeZoneID = State(initialValue: entry?.timeZoneID ?? TimeZone.current.identifier)
         _locationName = State(initialValue: entry?.locationName ?? "")
+        _placeLocation = State(initialValue: entry?.placeLocation)
         _mood = State(initialValue: entry?.mood)
         _tagsText = State(initialValue: (entry?.tags ?? []).joined(separator: ", "))
         _isFavorite = State(initialValue: entry?.isFavorite ?? false)
@@ -578,7 +588,12 @@ struct EntryEditorView: View {
                     }
                 }
                 .pickerStyle(.navigationLink)
-                TextField("地点（可选）", text: $locationName)
+                PlaceLocationField(
+                    placeholder: "地点（可选）",
+                    locationName: $locationName,
+                    placeLocation: $placeLocation,
+                    suggestedCenter: store.trip(id: tripID)?.placeLocation?.coordinate
+                )
             }
 
             Section("关联旅程") {
@@ -831,6 +846,7 @@ struct EntryEditorView: View {
             updated.localDay = localDay
             updated.timeZoneID = zone.identifier
             updated.locationName = locationName.trimmed
+            updated.placeLocation = placeLocation
             updated.mood = mood
             updated.tags = tags
             updated.isFavorite = isFavorite
@@ -845,12 +861,19 @@ struct EntryEditorView: View {
                 localDay: localDay,
                 timeZoneID: zone.identifier,
                 locationName: locationName.trimmed,
+                placeLocation: placeLocation,
                 mood: mood,
                 tags: tags,
                 isFavorite: isFavorite,
                 imageIDs: imageIDs
             )
             store.addEntry(entry)
+        }
+        // The failed write already rolled the store back. Show its message in
+        // this editor's alert, keep the draft, and do not commit new photos.
+        if let message = store.takeSaveError() {
+            validationMessage = message
+            return
         }
         photoSession.markCommitted()
         Haptics.success()

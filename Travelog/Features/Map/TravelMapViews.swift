@@ -1,0 +1,704 @@
+import SwiftUI
+import MapKit
+import CoreLocation
+
+// MARK: - Map data model
+
+enum TravelMapPointKind: String, CaseIterable, Identifiable, Hashable {
+    case trip
+    case journal
+    case itinerary
+    case reservation
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .trip: return "目的地"
+        case .journal: return "记录"
+        case .itinerary: return "行程"
+        case .reservation: return "预订"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .trip: return "flag.fill"
+        case .journal: return "book.fill"
+        case .itinerary: return "list.bullet"
+        case .reservation: return "ticket.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .trip: return Theme.primary
+        case .journal: return Theme.accent
+        case .itinerary: return Theme.success
+        case .reservation: return Theme.warning
+        }
+    }
+}
+
+struct TravelMapPoint: Identifiable {
+    let id: String
+    let kind: TravelMapPointKind
+    let title: String
+    let subtitle: String
+    let place: PlaceLocation
+    let tripID: UUID?
+    let tripTitle: String
+    let recordID: UUID
+    let year: Int
+
+    var coordinate: CLLocationCoordinate2D { place.coordinate }
+
+    var detailTitle: String {
+        switch kind {
+        case .trip: return "查看旅程"
+        case .journal: return "查看记录"
+        case .itinerary: return "打开行程"
+        case .reservation: return "查看预订"
+        }
+    }
+}
+
+/// Collects every valid coordinate from live records only. Deleted trips,
+/// entries, itinerary items and reservations never show up on the map.
+enum TravelMapData {
+    static func points(forTrip trip: Trip, store: AppStore) -> [TravelMapPoint] {
+        // Destination pins belong to the year in which the trip starts. All
+        // other pins keep the year of their own local occurrence date, so a
+        // trip that crosses New Year's Eve is split correctly by the filter.
+        let destinationYear = trip.startLocalDate.year
+        var points: [TravelMapPoint] = []
+
+        if let place = trip.placeLocation, place.isValidCoordinate {
+            let destination = trip.destinationName.trimmed
+            let subtitle = destination.isEmpty ? "旅程目的地" : "旅程目的地 · \(destination)"
+            points.append(
+                TravelMapPoint(
+                    id: "trip-\(trip.id.uuidString)",
+                    kind: .trip,
+                    title: trip.title,
+                    subtitle: subtitle,
+                    place: place,
+                    tripID: trip.id,
+                    tripTitle: trip.title,
+                    recordID: trip.id,
+                    year: destinationYear
+                )
+            )
+        }
+
+        for entry in store.entries(forTrip: trip.id) {
+            if let point = entryPoint(entry, tripTitle: trip.title) {
+                points.append(point)
+            }
+        }
+
+        for item in store.itinerary(forTrip: trip.id) {
+            guard let place = item.placeLocation, place.isValidCoordinate else { continue }
+            points.append(
+                TravelMapPoint(
+                    id: "itinerary-\(item.id.uuidString)",
+                    kind: .itinerary,
+                    title: item.title,
+                    subtitle: "\(item.localDay.shortDateText) · \(item.timeRangeText) · \(item.kind.label)",
+                    place: place,
+                    tripID: trip.id,
+                    tripTitle: trip.title,
+                    recordID: item.id,
+                    year: item.localDay.year
+                )
+            )
+        }
+
+        for reservation in store.reservations(forTrip: trip.id) {
+            guard let place = reservation.placeLocation, place.isValidCoordinate else { continue }
+            let date = DateText.monthDay(
+                reservation.startAt,
+                timeZoneID: reservation.startTimeZoneID
+            )
+            points.append(
+                TravelMapPoint(
+                    id: "reservation-\(reservation.id.uuidString)",
+                    kind: .reservation,
+                    title: reservation.title,
+                    subtitle: "\(date) · \(reservation.kind.label) · \(reservation.status.label)",
+                    place: place,
+                    tripID: trip.id,
+                    tripTitle: trip.title,
+                    recordID: reservation.id,
+                    year: reservation.startLocalDay.year
+                )
+            )
+        }
+
+        return points
+    }
+
+    static func allPoints(store: AppStore) -> [TravelMapPoint] {
+        let activeTrips = store.activeTrips
+        var points = activeTrips.flatMap { points(forTrip: $0, store: store) }
+        let activeTripIDs = Set(activeTrips.map(\.id))
+
+        for entry in store.allLiveEntries {
+            let belongsToActiveTrip: Bool = {
+                guard let tripID = entry.tripID else { return false }
+                return activeTripIDs.contains(tripID)
+            }()
+            guard !belongsToActiveTrip else { continue }
+            guard let place = entry.placeLocation, place.isValidCoordinate else { continue }
+            let date = DateText.monthDay(entry.occurredAt, timeZoneID: entry.timeZoneID)
+            points.append(
+                TravelMapPoint(
+                    id: "journal-\(entry.id.uuidString)",
+                    kind: .journal,
+                    title: entry.displayTitle,
+                    subtitle: "\(date) · 旅行记录",
+                    place: place,
+                    tripID: entry.tripID,
+                    tripTitle: "",
+                    recordID: entry.id,
+                    year: entry.localDay.year
+                )
+            )
+        }
+
+        return points
+    }
+
+    private static func entryPoint(
+        _ entry: JournalEntry,
+        tripTitle: String
+    ) -> TravelMapPoint? {
+        guard let place = entry.placeLocation, place.isValidCoordinate else { return nil }
+        let date = DateText.monthDay(entry.occurredAt, timeZoneID: entry.timeZoneID)
+        return TravelMapPoint(
+            id: "journal-\(entry.id.uuidString)",
+            kind: .journal,
+            title: entry.displayTitle,
+            subtitle: "\(date) · 旅行记录",
+            place: place,
+            tripID: entry.tripID,
+            tripTitle: tripTitle,
+            recordID: entry.id,
+            year: entry.localDay.year
+        )
+    }
+}
+
+enum TravelMapGeometry {
+    static let defaultCenter = CLLocationCoordinate2D(latitude: 35.86166, longitude: 104.195397)
+
+    static func region(
+        forPlaces places: [PlaceLocation],
+        fallback: CLLocationCoordinate2D? = nil
+    ) -> MKCoordinateRegion {
+        let validPlaces = places.filter { $0.isValidCoordinate }
+        guard !validPlaces.isEmpty else {
+            if let fallback, isValid(fallback) {
+                return MKCoordinateRegion(
+                    center: fallback,
+                    span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
+                )
+            }
+            return MKCoordinateRegion(
+                center: defaultCenter,
+                span: MKCoordinateSpan(latitudeDelta: 26, longitudeDelta: 26)
+            )
+        }
+
+        if validPlaces.count == 1, let only = validPlaces.first {
+            return MKCoordinateRegion(
+                center: only.coordinate,
+                span: MKCoordinateSpan(latitudeDelta: 0.035, longitudeDelta: 0.035)
+            )
+        }
+
+        let latitudes = validPlaces.map(\.latitude)
+        guard let minLat = latitudes.min(), let maxLat = latitudes.max() else {
+            return MKCoordinateRegion(
+                center: validPlaces[0].coordinate,
+                span: MKCoordinateSpan(latitudeDelta: 0.035, longitudeDelta: 0.035)
+            )
+        }
+
+        // Longitude wraps at the antimeridian. Sort the points on a
+        // 0...360 circle, leave out the widest empty gap, and fit a camera
+        // around that shortest covering arc. Taking a plain min/max would put
+        // two points at 178°E and 172°W on opposite edges of the world.
+        let normalizedLongitudes = validPlaces.map { place -> Double in
+            var value = place.longitude.truncatingRemainder(dividingBy: 360)
+            if value < 0 { value += 360 }
+            return value
+        }.sorted()
+        var widestGap = normalizedLongitudes[0] + 360 - normalizedLongitudes[normalizedLongitudes.count - 1]
+        var arcStartIndex = 0
+        for index in 0..<(normalizedLongitudes.count - 1) {
+            let gap = normalizedLongitudes[index + 1] - normalizedLongitudes[index]
+            if gap > widestGap {
+                widestGap = gap
+                arcStartIndex = index + 1
+            }
+        }
+        let coveringArc = 360 - widestGap
+        let rawCenterLongitude = normalizedLongitudes[arcStartIndex] + coveringArc / 2
+        var centerLongitude = rawCenterLongitude.truncatingRemainder(dividingBy: 360)
+        if centerLongitude > 180 { centerLongitude -= 360 }
+        if centerLongitude < -180 { centerLongitude += 360 }
+        let longitudeDelta = min(max(coveringArc * 1.6, 0.05), 360)
+
+        // Near-global latitude spans fall back to an equator-centred world
+        // view instead of keeping an arbitrary midpoint while clipping the
+        // span (which would leave the outermost points off-screen).
+        let paddedLatitudeDelta = max((maxLat - minLat) * 1.6, 0.05)
+        let centerLatitude: Double
+        let latitudeDelta: Double
+        if paddedLatitudeDelta > 170 {
+            centerLatitude = 0
+            latitudeDelta = 175
+        } else {
+            centerLatitude = (minLat + maxLat) / 2
+            latitudeDelta = paddedLatitudeDelta
+        }
+
+        let center = CLLocationCoordinate2D(
+            latitude: centerLatitude,
+            longitude: centerLongitude
+        )
+        return MKCoordinateRegion(
+            center: center,
+            span: MKCoordinateSpan(latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta)
+        )
+    }
+
+    static func region(
+        forPoints points: [TravelMapPoint],
+        fallback: CLLocationCoordinate2D? = nil
+    ) -> MKCoordinateRegion {
+        region(forPlaces: points.map(\.place), fallback: fallback)
+    }
+
+    private static func isValid(_ coordinate: CLLocationCoordinate2D) -> Bool {
+        coordinate.latitude.isFinite
+            && coordinate.longitude.isFinite
+            && CLLocationCoordinate2DIsValid(coordinate)
+    }
+}
+
+struct MapYearFilter {
+    let years: [Int]
+    let selection: Binding<Int?>
+}
+
+// MARK: - Full-screen map
+
+/// Shared map surface for a single trip and for the global footprints map.
+/// It always owns its NavigationStack so it can be presented directly in a
+/// sheet; selecting a pin reveals an in-map action card instead of chaining
+/// alerts or sheets.
+struct TravelMapScreen: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+
+    let title: String
+    let emptyMessage: String
+    let points: [TravelMapPoint]
+    let fallbackCenter: CLLocationCoordinate2D?
+    let yearFilter: MapYearFilter?
+
+    @State private var cameraPosition: MapCameraPosition
+    @State private var selectedKind: TravelMapPointKind?
+    @State private var selectedPointID: String?
+
+    init(
+        title: String,
+        emptyMessage: String,
+        points: [TravelMapPoint],
+        fallbackCenter: CLLocationCoordinate2D? = nil,
+        yearFilter: MapYearFilter? = nil
+    ) {
+        self.title = title
+        self.emptyMessage = emptyMessage
+        self.points = points
+        self.fallbackCenter = fallbackCenter
+        self.yearFilter = yearFilter
+        _cameraPosition = State(
+            initialValue: .region(
+                TravelMapGeometry.region(forPoints: points, fallback: fallbackCenter)
+            )
+        )
+    }
+
+    private var availableKinds: [TravelMapPointKind] {
+        TravelMapPointKind.allCases.filter { kind in
+            points.contains { $0.kind == kind }
+        }
+    }
+
+    private var visiblePoints: [TravelMapPoint] {
+        guard let selectedKind else { return points }
+        return points.filter { $0.kind == selectedKind }
+    }
+
+    private var selectedPoint: TravelMapPoint? {
+        guard let selectedPointID else { return nil }
+        return visiblePoints.first { $0.id == selectedPointID }
+    }
+
+    /// A map camera only needs to refit when a pin moves or the point set
+    /// changes. Including the coordinates means editing the same record's
+    /// location (same id) also brings the new place back into view.
+    private var pointSignature: [String] {
+        points.map { "\($0.id)|\($0.place.latitude)|\($0.place.longitude)" }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Map(position: $cameraPosition, interactionModes: [.pan, .zoom]) {
+                ForEach(visiblePoints) { point in
+                    Annotation(point.title, coordinate: point.coordinate, anchor: .bottom) {
+                        Button {
+                            selectedPointID = point.id
+                            Haptics.selection()
+                        } label: {
+                            MapPinBadge(
+                                symbol: point.kind.symbol,
+                                tint: point.kind.tint,
+                                isSelected: point.id == selectedPointID
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(point.kind.label)：\(point.title)")
+                    }
+                }
+            }
+            .mapStyle(.standard(elevation: .flat))
+            .safeAreaInset(edge: .top, spacing: 0) {
+                topFilterBar
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottomBar
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .onChange(of: selectedKind) { _, newKind in
+                selectedPointID = nil
+                let filtered: [TravelMapPoint]
+                if let newKind {
+                    filtered = points.filter { $0.kind == newKind }
+                } else {
+                    filtered = points
+                }
+                fitCamera(to: filtered)
+            }
+            .onChange(of: pointSignature) { _, _ in
+                selectedKind = nil
+                selectedPointID = nil
+                fitCamera(to: points)
+            }
+            .onChange(of: yearFilter?.years ?? []) { _, newYears in
+                guard let yearFilter,
+                      let selected = yearFilter.selection.wrappedValue,
+                      !newYears.contains(selected) else { return }
+                yearFilter.selection.wrappedValue = nil
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var topFilterBar: some View {
+        VStack(spacing: 0) {
+            if let yearFilter, !yearFilter.years.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        FilterChip(
+                            title: "全部年份",
+                            isSelected: yearFilter.selection.wrappedValue == nil
+                        ) {
+                            yearFilter.selection.wrappedValue = nil
+                        }
+                        ForEach(yearFilter.years, id: \.self) { year in
+                            FilterChip(
+                                title: "\(year) 年",
+                                isSelected: yearFilter.selection.wrappedValue == year
+                            ) {
+                                yearFilter.selection.wrappedValue = year
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.vertical, 8)
+                }
+                Divider()
+                    .overlay(Theme.separator)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    FilterChip(
+                        title: "全部 \(points.count)",
+                        isSelected: selectedKind == nil
+                    ) {
+                        selectedKind = nil
+                        fitCamera(to: points)
+                    }
+                    ForEach(availableKinds) { kind in
+                        let count = points.filter { $0.kind == kind }.count
+                        FilterChip(
+                            title: "\(kind.label) \(count)",
+                            isSelected: selectedKind == kind
+                        ) {
+                            selectedKind = kind
+                        }
+                    }
+                }
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.vertical, 8)
+            }
+        }
+        .background(Theme.background.opacity(0.96))
+    }
+
+    @ViewBuilder
+    private var bottomBar: some View {
+        if let selectedPoint {
+            TravelMapPointCard(point: selectedPoint) {
+                selectedPointID = nil
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Theme.background.opacity(0.96))
+        } else if visiblePoints.isEmpty {
+            Text(emptyMessage)
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.vertical, 12)
+                .background(Theme.surface)
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(Theme.separator)
+                        .frame(height: 1)
+                }
+        } else {
+            Label("点按地图标记查看详情", systemImage: "mappin.and.ellipse")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Theme.surface)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 2)
+                .padding(.bottom, 12)
+        }
+    }
+
+    private func fitCamera(to list: [TravelMapPoint]) {
+        let region = TravelMapGeometry.region(
+            forPoints: list,
+            fallback: fallbackCenter
+        )
+        withAnimation(.easeInOut(duration: 0.35)) {
+            cameraPosition = .region(region)
+        }
+    }
+}
+
+// MARK: - Pin detail card
+
+struct TravelMapPointCard: View {
+    let point: TravelMapPoint
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                IconBadge(systemName: point.kind.symbol, tint: point.kind.tint, size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(point.title)
+                        .font(.headline)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(2)
+                    Text(point.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 4)
+                Button(action: onClose) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(Theme.textSecondary.opacity(0.7))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("关闭地点卡片")
+            }
+
+            Label(point.place.displayAddress, systemImage: "location")
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 12) {
+                NavigationLink {
+                    MapPointDestinationView(point: point)
+                } label: {
+                    Label(point.detailTitle, systemImage: "chevron.right.circle.fill")
+                }
+                Spacer()
+                Button {
+                    MapLauncher.open(point.place)
+                } label: {
+                    Label("Apple 地图", systemImage: "map")
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .buttonStyle(.borderless)
+            .foregroundStyle(Theme.primary)
+        }
+        .padding(14)
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .stroke(Theme.separator.opacity(0.85), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.12), radius: 10, x: 0, y: 4)
+    }
+}
+
+struct MapPointDestinationView: View {
+    @EnvironmentObject private var store: AppStore
+    let point: TravelMapPoint
+
+    @ViewBuilder
+    var body: some View {
+        switch point.kind {
+        case .trip:
+            if store.trip(id: point.recordID) != nil {
+                TripDetailView(tripID: point.recordID)
+            } else {
+                missing("这段旅程可能已被移到最近删除。")
+            }
+        case .journal:
+            if store.entry(id: point.recordID) != nil {
+                EntryDetailView(entryID: point.recordID)
+            } else {
+                missing("这条旅行记录可能已被移到最近删除。")
+            }
+        case .itinerary:
+            if let tripID = point.tripID,
+               let trip = store.trip(id: tripID),
+               let item = store.itineraryItem(id: point.recordID) {
+                ItineraryEditorView(trip: trip, item: item)
+            } else {
+                missing("这条行程可能已被移到最近删除。")
+            }
+        case .reservation:
+            if store.reservation(id: point.recordID) != nil {
+                ReservationDetailView(reservationID: point.recordID)
+            } else {
+                missing("这条预订可能已被移到最近删除。")
+            }
+        }
+    }
+
+    private func missing(_ message: String) -> some View {
+        MissingRecordView(message: message)
+    }
+}
+
+// MARK: - Entry points for trip detail and footprints
+
+struct MapEntryCard: View {
+    let systemName: String
+    let title: String
+    let subtitle: String
+    var tint: Color = Theme.primary
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                IconBadge(systemName: systemName, tint: tint, size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary.opacity(0.6))
+            }
+            .cardSurface(padding: 14)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title)，\(subtitle)")
+        .accessibilityHint("轻点打开地图")
+    }
+}
+
+struct TripMapView: View {
+    @EnvironmentObject private var store: AppStore
+    let tripID: UUID
+
+    @ViewBuilder
+    var body: some View {
+        if let trip = store.trip(id: tripID) {
+            TravelMapScreen(
+                title: "旅程地图",
+                emptyMessage: "这段旅程还没有地图位置。给记录、行程、预订或目的地选点后，它们会一起出现在这里。",
+                points: TravelMapData.points(forTrip: trip, store: store),
+                fallbackCenter: trip.placeLocation?.coordinate
+            )
+        } else {
+            NavigationStack {
+                MissingRecordView(message: "这段旅程可能已被移到最近删除。")
+                    .navigationTitle("旅程地图")
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+}
+
+struct FootprintsMapView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var selectedYear: Int?
+
+    var body: some View {
+        let allPoints = TravelMapData.allPoints(store: store)
+        let years = Array(Set(allPoints.map(\.year))).sorted(by: >)
+        let filtered: [TravelMapPoint]
+        if let selectedYear {
+            filtered = allPoints.filter { $0.year == selectedYear }
+        } else {
+            filtered = allPoints
+        }
+        return TravelMapScreen(
+            title: "足迹地图",
+            emptyMessage: "还没有可以显示在地图上的地点。给记录、行程、预订或目的地选点，点亮第一处足迹。",
+            points: filtered,
+            fallbackCenter: nil,
+            yearFilter: years.isEmpty ? nil : MapYearFilter(years: years, selection: $selectedYear)
+        )
+    }
+}

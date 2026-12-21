@@ -12,7 +12,7 @@ struct MoreView: View {
     @State private var isExporting = false
     @State private var exportDocument: TravelogBackupDocument?
     @State private var isImporting = false
-    @State private var activeAlert: MoreAlert?
+    @StateObject private var alerts = AppAlertCenter()
 
     private var appearanceBinding: Binding<AppearanceMode> {
         Binding(
@@ -31,8 +31,8 @@ struct MoreView: View {
     }
 
     private var versionText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "2"
         return "\(version)（\(build)）"
     }
 
@@ -77,9 +77,7 @@ struct MoreView: View {
             ) { result in
                 handleImportSelection(result)
             }
-            .alert(item: $activeAlert) { alert in
-                makeAlert(alert)
-            }
+            .appAlerts(alerts)
         }
     }
 
@@ -260,20 +258,21 @@ struct MoreView: View {
             .buttonStyle(.plain)
 
             Button {
-                activeAlert = MoreAlert(
+                alerts.enqueue(AppAlert(
                     title: "载入示例旅程？",
                     message: "会新增三段以今天为基准的示例旅程，以及其中的记录、行程、预订和备忘。不会删除你已有的内容。",
                     primaryTitle: "载入示例",
                     primaryAction: {
-                        store.loadSampleData()
-                        Haptics.success()
-                        activeAlert = MoreAlert(
-                            title: "已载入示例旅程",
-                            message: "到「旅程」或「足迹」看看效果，也可以在最近删除中整理示例内容。"
-                        )
+                        if store.loadSampleData() {
+                            Haptics.success()
+                            alerts.enqueue(AppAlert(
+                                title: "已载入示例旅程",
+                                message: "到「旅程」或「足迹」看看效果，也可以在最近删除中整理示例内容。"
+                            ))
+                        }
                     },
                     secondaryTitle: "取消"
-                )
+                ))
             } label: {
                 SettingsRowLabel(
                     icon: "sparkles",
@@ -286,21 +285,22 @@ struct MoreView: View {
             .buttonStyle(.plain)
 
             Button {
-                activeAlert = MoreAlert(
+                alerts.enqueue(AppAlert(
                     title: "清空全部数据？",
                     message: "这会永久删除本机的全部旅程、记录、照片、行程、预订和备忘，且无法撤销。最近删除里的内容也会一并清除。建议先导出备份。",
                     primaryTitle: "清空全部数据",
                     primaryDestructive: true,
                     primaryAction: {
-                        store.clearAllData()
-                        Haptics.success()
-                        activeAlert = MoreAlert(
-                            title: "本机数据已清空",
-                            message: "所有旅行内容已移除。你可以新建旅程、载入示例，或从备份恢复。"
-                        )
+                        if store.clearAllData() {
+                            Haptics.success()
+                            alerts.enqueue(AppAlert(
+                                title: "本机数据已清空",
+                                message: "所有旅行内容已移除。你可以新建旅程、载入示例，或从备份恢复。"
+                            ))
+                        }
                     },
                     secondaryTitle: "取消"
-                )
+                ))
             } label: {
                 SettingsRowLabel(
                     icon: "trash.slash.fill",
@@ -323,7 +323,7 @@ struct MoreView: View {
                 privacyRow(
                     icon: "lock.shield.fill",
                     title: "只保存在本机",
-                    detail: "旅程和记录存放在应用沙盒。应用没有账号、广告、统计 SDK，也不会发起网络请求。"
+                    detail: "旅程和记录存放在应用沙盒。应用没有账号、广告或统计 SDK；只有当你主动使用地图搜索、选点与底图，或打开 Apple 地图时，系统地图服务才会联网。"
                 )
                 privacyRow(
                     icon: "photo.on.rectangle.angled",
@@ -350,7 +350,7 @@ struct MoreView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(padding: 16)
 
-            Text("旅迹 · 基础版 0.1.0\n只做一本安静、离线、属于你的旅行手账。")
+            Text("旅迹 · 0.2.0\n只做一本安静、属于你的旅行手账。")
                 .font(.caption2)
                 .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -386,10 +386,10 @@ struct MoreView: View {
             exportDocument = try store.makeBackupDocument()
             isExporting = true
         } catch {
-            activeAlert = MoreAlert(
+            alerts.enqueue(AppAlert(
                 title: "无法导出备份",
                 message: "生成备份时遇到问题：\(error.localizedDescription)"
-            )
+            ))
         }
     }
 
@@ -397,16 +397,16 @@ struct MoreView: View {
         exportDocument = nil
         switch result {
         case .success(let url):
-            activeAlert = MoreAlert(
+            alerts.enqueue(AppAlert(
                 title: "备份已导出",
                 message: "文件已保存为「\(url.lastPathComponent)」。你可以在“文件”App 中把它移到 iCloud 云盘或其他安全的位置。"
-            )
+            ))
         case .failure(let error):
             if (error as NSError).code == NSUserCancelledError { return }
-            activeAlert = MoreAlert(
+            alerts.enqueue(AppAlert(
                 title: "导出失败",
                 message: error.localizedDescription
-            )
+            ))
         }
     }
 
@@ -414,10 +414,10 @@ struct MoreView: View {
         switch result {
         case .failure(let error):
             if (error as NSError).code == NSUserCancelledError { return }
-            activeAlert = MoreAlert(
+            alerts.enqueue(AppAlert(
                 title: "无法选择备份",
                 message: error.localizedDescription
-            )
+            ))
         case .success(let urls):
             guard let url = urls.first else { return }
             importBackup(at: url)
@@ -434,17 +434,22 @@ struct MoreView: View {
             let envelope = try AppStore.decodeBackup(raw)
             let exportedAt = DateText.fullDateTime(envelope.exportedAt, timeZoneID: TimeZone.current.identifier)
             let imageCount = envelope.imageDictionary.count
-            activeAlert = MoreAlert(
+            alerts.enqueue(AppAlert(
                 title: "导入这份备份？",
                 message: "备份生成于 \(exportedAt)，包含 \(envelope.data.trips.count) 段旅程、\(envelope.data.journalEntries.count) 篇记录和 \(imageCount) 张照片。\n\n备份中较新的内容会合并到本机，本机较新的同一条目会保留。导入不会清空已有数据。",
                 primaryTitle: "合并导入",
                 primaryAction: {
                     let summary = store.importBackup(envelope)
-                    Haptics.success()
-                    activeAlert = MoreAlert(title: "导入完成", message: summary.message)
+                    if summary.saved {
+                        Haptics.success()
+                        alerts.enqueue(AppAlert(title: "导入完成", message: summary.message))
+                    } else {
+                        Haptics.light()
+                        alerts.enqueue(AppAlert(title: "导入失败", message: summary.message))
+                    }
                 },
                 secondaryTitle: "取消"
-            )
+            ))
         } catch {
             let message: String
             if let backupError = error as? TravelogBackupError {
@@ -452,29 +457,8 @@ struct MoreView: View {
             } else {
                 message = "读取备份时遇到问题：\(error.localizedDescription)"
             }
-            activeAlert = MoreAlert(title: "无法导入备份", message: message)
+            alerts.enqueue(AppAlert(title: "无法导入备份", message: message))
         }
-    }
-
-    // MARK: Alerts
-
-    private func makeAlert(_ alert: MoreAlert) -> Alert {
-        let primaryButton: Alert.Button = alert.primaryDestructive
-            ? .destructive(Text(alert.primaryTitle), action: alert.primaryAction)
-            : .default(Text(alert.primaryTitle), action: alert.primaryAction)
-        if let secondaryTitle = alert.secondaryTitle {
-            return Alert(
-                title: Text(alert.title),
-                message: Text(alert.message),
-                primaryButton: primaryButton,
-                secondaryButton: .cancel(Text(secondaryTitle))
-            )
-        }
-        return Alert(
-            title: Text(alert.title),
-            message: Text(alert.message),
-            dismissButton: primaryButton
-        )
     }
 
     // MARK: Storage helpers
@@ -542,14 +526,4 @@ private struct SettingsRowLabel: View {
         .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
-}
-
-private struct MoreAlert: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-    var primaryTitle: String = "好"
-    var primaryDestructive: Bool = false
-    var primaryAction: (() -> Void)? = nil
-    var secondaryTitle: String? = nil
 }

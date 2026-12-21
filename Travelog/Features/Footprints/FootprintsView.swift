@@ -1,10 +1,17 @@
 import SwiftUI
 
+private enum FootprintsActiveSheet: String, Identifiable {
+    case newTrip
+    case map
+
+    var id: String { rawValue }
+}
+
 struct FootprintsView: View {
     @EnvironmentObject private var store: AppStore
 
     @State private var selectedYear: Int?
-    @State private var isPresentingNewTrip = false
+    @State private var activeSheet: FootprintsActiveSheet?
 
     private var today: LocalDate { LocalDate(Date(), in: TimeZone.current) }
 
@@ -73,6 +80,7 @@ struct FootprintsView: View {
                         }
                         tripArchive
                     }
+                    mapEntryCard
                 }
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.top, 6)
@@ -84,16 +92,21 @@ struct FootprintsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        isPresentingNewTrip = true
+                        activeSheet = .newTrip
                     } label: {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel("新建旅程")
                 }
             }
-            .sheet(isPresented: $isPresentingNewTrip) {
-                NavigationStack {
-                    TripEditorView()
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .newTrip:
+                    NavigationStack {
+                        TripEditorView()
+                    }
+                case .map:
+                    FootprintsMapView()
                 }
             }
         }
@@ -204,6 +217,20 @@ struct FootprintsView: View {
 
     // MARK: Year filter
 
+    private var mapEntryCard: some View {
+        let count = TravelMapData.allPoints(store: store).count
+        return MapEntryCard(
+            systemName: "globe.asia.australia.fill",
+            title: "足迹地图",
+            subtitle: count == 0
+                ? "给旅程或记录选点，点亮第一处足迹"
+                : "\(count) 个地点已点亮，轻点查看足迹地图",
+            tint: Theme.accent
+        ) {
+            activeSheet = .map
+        }
+    }
+
     private var yearFilter: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -259,7 +286,7 @@ struct FootprintsView: View {
                 title: "足迹还是一张白纸",
                 message: "新建一段旅程，把想去的地方写下来。每一次到达，都会在这里留下痕迹。",
                 actionTitle: "新建第一段旅程",
-                action: { isPresentingNewTrip = true }
+                action: { activeSheet = .newTrip }
             )
             .cardSurface(padding: 8)
             Text("也可以到「更多」里载入一段示例旅程，先看看完整的样子。")

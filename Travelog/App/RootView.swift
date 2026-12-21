@@ -5,33 +5,39 @@ struct RootView: View {
     @State private var selectedTab = 0
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            TripsHomeView()
-                .tabItem { Label("旅程", systemImage: "suitcase.rolling.fill") }
-                .tag(0)
+        Group {
+            if store.isReadOnly {
+                DataRecoveryView()
+            } else {
+                TabView(selection: $selectedTab) {
+                    TripsHomeView()
+                        .tabItem { Label("旅程", systemImage: "suitcase.rolling.fill") }
+                        .tag(0)
 
-            JournalListView()
-                .tabItem { Label("记录", systemImage: "book.pages.fill") }
-                .tag(1)
+                    JournalListView()
+                        .tabItem { Label("记录", systemImage: "book.pages.fill") }
+                        .tag(1)
 
-            FootprintsView()
-                .tabItem { Label("足迹", systemImage: "map.fill") }
-                .tag(2)
+                    FootprintsView()
+                        .tabItem { Label("足迹", systemImage: "map.fill") }
+                        .tag(2)
 
-            MoreView()
-                .tabItem { Label("更多", systemImage: "ellipsis.circle.fill") }
-                .tag(3)
+                    MoreView()
+                        .tabItem { Label("更多", systemImage: "ellipsis.circle.fill") }
+                        .tag(3)
+                }
+                .tint(Theme.primary)
+                .alert("数据提示", isPresented: loadNoticePresented) {
+                    Button("知道了", role: .cancel) { store.loadNotice = nil }
+                } message: {
+                    Text(store.loadNotice ?? "")
+                }
+            }
         }
-        .tint(Theme.primary)
         .alert("保存遇到问题", isPresented: saveErrorPresented) {
             Button("好", role: .cancel) { store.saveError = nil }
         } message: {
             Text(store.saveError ?? "")
-        }
-        .alert("数据提示", isPresented: loadNoticePresented) {
-            Button("知道了", role: .cancel) { store.loadNotice = nil }
-        } message: {
-            Text(store.loadNotice ?? "")
         }
     }
 

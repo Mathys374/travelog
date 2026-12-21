@@ -9,12 +9,17 @@
 /* Begin PBXBuildFile section */
 		F00BAEF3E46B3CF581093A8B /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37A1C29932167FEEC34F60B5 /* RootView.swift */; };
 		15319CDFE4804692BC84562D /* TravelogApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4464CD5F68A2520D89C26F6 /* TravelogApp.swift */; };
+		8F7558B24291636442E41151 /* AlertCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99308186E01F2F33F5FE4752 /* AlertCenter.swift */; };
 		985EB96DB834C6B3C9F08818 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96B37A6829A88E51E84BD49 /* Components.swift */; };
 		9CFC5985D26E0F96DF1BAE18 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C26C1E60D5E9F937C23DFD /* Theme.swift */; };
 		506C7DD013F0E700AC21F215 /* FootprintsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91786AA83FE2BE93A680914F /* FootprintsView.swift */; };
 		EDC8DBE23B9AF905074E2B11 /* ItineraryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F8DE59BD19F8DCCBBE2019 /* ItineraryViews.swift */; };
 		30CEA19539AF336EBADB6206 /* JournalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E99BE609AEB678BEBDA80F7 /* JournalViews.swift */; };
+		276D6C3DA8595B3C5FEEF944 /* LocationPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C1DD70C736F50806D2C9EE5 /* LocationPickerView.swift */; };
+		996DA3FCE9C3E3745161BC6F /* PlaceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECE98102E7FF5929E385506E /* PlaceViews.swift */; };
+		2465C10EC66B8E1EA222C475 /* TravelMapViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F570A10A0A71E17982BBFE /* TravelMapViews.swift */; };
 		EBD6F34288E531135FA8C1AB /* MemosViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B30DA9CDAF38BA8CA128463 /* MemosViews.swift */; };
+		20BDA3F02E951B27BE0B4A26 /* DataRecoveryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E708C675B1F2D9324A3DB9A6 /* DataRecoveryView.swift */; };
 		35B66AB7E4A6985B3F1234AE /* MoreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B788EDA35C0B3CE319ED7C /* MoreView.swift */; };
 		358A5AF729A7860BA2C2B4DD /* TrashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 593118A04881A2773E9680C9 /* TrashView.swift */; };
 		F537162E8CB7842566E01DB2 /* ReservationsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAED851FF3C445879049CBDD /* ReservationsViews.swift */; };
@@ -24,6 +29,7 @@
 		78EF1896344528687B8C17E7 /* TripsHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CBE365B59186F544A2BFA6C /* TripsHomeView.swift */; };
 		4227662CD97B887FFC18B034 /* LocalDate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0485B1E7735DE4A3D773E7EA /* LocalDate.swift */; };
 		E4710EA69C85322FCBF2B527 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69E21989DCCC392D389A9F15 /* Models.swift */; };
+		6BCE6A35E78341469A9283FF /* PlaceLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28E3DF8A46D10D6DFE19383 /* PlaceLocation.swift */; };
 		6411378B60E8010272B05139 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 656FBCE94582B3504DFD321B /* AppStore.swift */; };
 		4404183C2C0A88D907B992C7 /* Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B77492A5FD1F3C3650F32C9D /* Backup.swift */; };
 		AC55999700140EBF7ACAE39C /* ImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6C48ECB47F81357E3A3DC7F /* ImageStore.swift */; };
@@ -34,12 +40,17 @@
 /* Begin PBXFileReference section */
 		37A1C29932167FEEC34F60B5 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		C4464CD5F68A2520D89C26F6 /* TravelogApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelogApp.swift; sourceTree = "<group>"; };
+		99308186E01F2F33F5FE4752 /* AlertCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertCenter.swift; sourceTree = "<group>"; };
 		C96B37A6829A88E51E84BD49 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		02C26C1E60D5E9F937C23DFD /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		91786AA83FE2BE93A680914F /* FootprintsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootprintsView.swift; sourceTree = "<group>"; };
 		50F8DE59BD19F8DCCBBE2019 /* ItineraryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItineraryViews.swift; sourceTree = "<group>"; };
 		3E99BE609AEB678BEBDA80F7 /* JournalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalViews.swift; sourceTree = "<group>"; };
+		6C1DD70C736F50806D2C9EE5 /* LocationPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationPickerView.swift; sourceTree = "<group>"; };
+		ECE98102E7FF5929E385506E /* PlaceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceViews.swift; sourceTree = "<group>"; };
+		F5F570A10A0A71E17982BBFE /* TravelMapViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelMapViews.swift; sourceTree = "<group>"; };
 		6B30DA9CDAF38BA8CA128463 /* MemosViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemosViews.swift; sourceTree = "<group>"; };
+		E708C675B1F2D9324A3DB9A6 /* DataRecoveryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataRecoveryView.swift; sourceTree = "<group>"; };
 		62B788EDA35C0B3CE319ED7C /* MoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreView.swift; sourceTree = "<group>"; };
 		593118A04881A2773E9680C9 /* TrashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrashView.swift; sourceTree = "<group>"; };
 		BAED851FF3C445879049CBDD /* ReservationsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservationsViews.swift; sourceTree = "<group>"; };
@@ -49,6 +60,7 @@
 		3CBE365B59186F544A2BFA6C /* TripsHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripsHomeView.swift; sourceTree = "<group>"; };
 		0485B1E7735DE4A3D773E7EA /* LocalDate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalDate.swift; sourceTree = "<group>"; };
 		69E21989DCCC392D389A9F15 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		C28E3DF8A46D10D6DFE19383 /* PlaceLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceLocation.swift; sourceTree = "<group>"; };
 		656FBCE94582B3504DFD321B /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
 		B77492A5FD1F3C3650F32C9D /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		B6C48ECB47F81357E3A3DC7F /* ImageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageStore.swift; sourceTree = "<group>"; };
@@ -109,6 +121,7 @@
 		E5B7B79814D1FF1622400AD1 /* DesignSystem */ = {
 			isa = PBXGroup;
 			children = (
+				99308186E01F2F33F5FE4752 /* AlertCenter.swift */,
 				C96B37A6829A88E51E84BD49 /* Components.swift */,
 				02C26C1E60D5E9F937C23DFD /* Theme.swift */,
 			);
@@ -121,6 +134,7 @@
 				6CF44A7BAE04992B12DB210D /* Footprints */,
 				393F4592DED3085AE66B1A6F /* Itinerary */,
 				C78A8470AE280979B898A964 /* Journal */,
+				19F3AA846D0DCA9EC6206656 /* Map */,
 				18B466C9ED24BD0A8DAFDB42 /* Memos */,
 				76095E70EA09B19926A171E6 /* More */,
 				58F710150E02F47E90501BE5 /* Reservations */,
@@ -135,6 +149,7 @@
 			children = (
 				0485B1E7735DE4A3D773E7EA /* LocalDate.swift */,
 				69E21989DCCC392D389A9F15 /* Models.swift */,
+				C28E3DF8A46D10D6DFE19383 /* PlaceLocation.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -174,6 +189,16 @@
 			path = Journal;
 			sourceTree = "<group>";
 		};
+		19F3AA846D0DCA9EC6206656 /* Map */ = {
+			isa = PBXGroup;
+			children = (
+				6C1DD70C736F50806D2C9EE5 /* LocationPickerView.swift */,
+				ECE98102E7FF5929E385506E /* PlaceViews.swift */,
+				F5F570A10A0A71E17982BBFE /* TravelMapViews.swift */,
+			);
+			path = Map;
+			sourceTree = "<group>";
+		};
 		18B466C9ED24BD0A8DAFDB42 /* Memos */ = {
 			isa = PBXGroup;
 			children = (
@@ -185,6 +210,7 @@
 		76095E70EA09B19926A171E6 /* More */ = {
 			isa = PBXGroup;
 			children = (
+				E708C675B1F2D9324A3DB9A6 /* DataRecoveryView.swift */,
 				62B788EDA35C0B3CE319ED7C /* MoreView.swift */,
 				593118A04881A2773E9680C9 /* TrashView.swift */,
 			);
@@ -288,12 +314,17 @@
 			files = (
 				F00BAEF3E46B3CF581093A8B /* RootView.swift in Sources */,
 				15319CDFE4804692BC84562D /* TravelogApp.swift in Sources */,
+				8F7558B24291636442E41151 /* AlertCenter.swift in Sources */,
 				985EB96DB834C6B3C9F08818 /* Components.swift in Sources */,
 				9CFC5985D26E0F96DF1BAE18 /* Theme.swift in Sources */,
 				506C7DD013F0E700AC21F215 /* FootprintsView.swift in Sources */,
 				EDC8DBE23B9AF905074E2B11 /* ItineraryViews.swift in Sources */,
 				30CEA19539AF336EBADB6206 /* JournalViews.swift in Sources */,
+				276D6C3DA8595B3C5FEEF944 /* LocationPickerView.swift in Sources */,
+				996DA3FCE9C3E3745161BC6F /* PlaceViews.swift in Sources */,
+				2465C10EC66B8E1EA222C475 /* TravelMapViews.swift in Sources */,
 				EBD6F34288E531135FA8C1AB /* MemosViews.swift in Sources */,
+				20BDA3F02E951B27BE0B4A26 /* DataRecoveryView.swift in Sources */,
 				35B66AB7E4A6985B3F1234AE /* MoreView.swift in Sources */,
 				358A5AF729A7860BA2C2B4DD /* TrashView.swift in Sources */,
 				F537162E8CB7842566E01DB2 /* ReservationsViews.swift in Sources */,
@@ -303,6 +334,7 @@
 				78EF1896344528687B8C17E7 /* TripsHomeView.swift in Sources */,
 				4227662CD97B887FFC18B034 /* LocalDate.swift in Sources */,
 				E4710EA69C85322FCBF2B527 /* Models.swift in Sources */,
+				6BCE6A35E78341469A9283FF /* PlaceLocation.swift in Sources */,
 				6411378B60E8010272B05139 /* AppStore.swift in Sources */,
 				4404183C2C0A88D907B992C7 /* Backup.swift in Sources */,
 				AC55999700140EBF7ACAE39C /* ImageStore.swift in Sources */,
@@ -438,11 +470,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "旅迹";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于在你主动选择地点时获取当前位置，并将选中的地点关联到旅行记录、行程、预订或旅程目的地。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -451,7 +484,7 @@
 				"$(inherited)",
 				"@executable_path/Frameworks",
 			);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -469,11 +502,12 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "旅迹";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.travel";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于在你主动选择地点时获取当前位置，并将选中的地点关联到旅行记录、行程、预订或旅程目的地。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -482,7 +516,7 @@
 				"$(inherited)",
 				"@executable_path/Frameworks",
 			);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

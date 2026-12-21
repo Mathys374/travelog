@@ -25,7 +25,7 @@ enum AppCoding {
 /// is self-contained and can be moved through Files or AirDrop.
 struct BackupEnvelope: Codable {
     static let formatIdentifier = "travelog.backup.json"
-    static let generatorName = "旅迹 Travelog 0.1.0"
+    static let generatorName = "旅迹 Travelog 0.2.0"
 
     let format: String
     let schemaVersion: Int
@@ -33,13 +33,31 @@ struct BackupEnvelope: Codable {
     let generator: String
     let data: AppData
     let images: [String: Data]
+    /// Schema version of the payload as it arrived. This is kept separately
+    /// from the normalized `data.schemaVersion` so a schema-1 backup can be
+    /// merged without erasing coordinates that only exist in schema 2.
+    /// Backups exported by 0.1.0 don't contain this key; it's optional so they
+    /// continue to decode with `nil`.
+    let sourceSchemaVersion: Int?
 
-    init(data: AppData, images: [UUID: Data], exportedAt: Date = Date()) {
+    init(
+        data: AppData,
+        images: [UUID: Data],
+        exportedAt: Date = Date(),
+        sourceSchemaVersion: Int? = nil
+    ) {
         self.format = BackupEnvelope.formatIdentifier
-        self.schemaVersion = 1
+        self.schemaVersion = AppData.currentSchemaVersion
         self.exportedAt = exportedAt
         self.generator = BackupEnvelope.generatorName
-        self.data = data
+        // Record the version of the payload we actually received. The writer
+        // may normalize `data.schemaVersion` to the current schema, so using
+        // that normalized value here would make an old payload look modern and
+        // could bypass coordinate-preserving merge rules.
+        self.sourceSchemaVersion = sourceSchemaVersion ?? data.schemaVersion
+        var normalizedData = data
+        normalizedData.schemaVersion = AppData.currentSchemaVersion
+        self.data = normalizedData
         var encoded: [String: Data] = [:]
         for (id, bytes) in images { encoded[id.uuidString] = bytes }
         self.images = encoded
@@ -75,13 +93,18 @@ enum TravelogBackupError: LocalizedError {
 }
 
 struct ImportSummary {
+    let saved: Bool
     let added: Int
     let updated: Int
     let skipped: Int
     let imagesAdded: Int
     let imagesFailed: Int
+    let errorMessage: String?
 
     var message: String {
+        guard saved else {
+            return errorMessage ?? "导入未写入，本机数据保持不变。"
+        }
         var lines: [String] = []
         if added == 0 && updated == 0 {
             lines.append("没有需要新增或更新的内容。")

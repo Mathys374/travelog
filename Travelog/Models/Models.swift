@@ -74,6 +74,7 @@ struct Trip: Identifiable, Codable, Hashable {
     var companions: String
     var summary: String
     var colorToken: String
+    var placeLocation: PlaceLocation?
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -88,6 +89,7 @@ struct Trip: Identifiable, Codable, Hashable {
         companions: String = "",
         summary: String = "",
         colorToken: String = "teal",
+        placeLocation: PlaceLocation? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
         deletedAt: Date? = nil
@@ -101,6 +103,7 @@ struct Trip: Identifiable, Codable, Hashable {
         self.companions = companions
         self.summary = summary
         self.colorToken = colorToken
+        self.placeLocation = placeLocation
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
@@ -210,6 +213,7 @@ struct JournalEntry: Identifiable, Codable, Hashable {
     var localDay: LocalDate
     var timeZoneID: String
     var locationName: String
+    var placeLocation: PlaceLocation?
     var mood: Mood?
     var tags: [String]
     var isFavorite: Bool
@@ -227,6 +231,7 @@ struct JournalEntry: Identifiable, Codable, Hashable {
         localDay: LocalDate? = nil,
         timeZoneID: String = TimeZone.current.identifier,
         locationName: String = "",
+        placeLocation: PlaceLocation? = nil,
         mood: Mood? = nil,
         tags: [String] = [],
         isFavorite: Bool = false,
@@ -243,6 +248,7 @@ struct JournalEntry: Identifiable, Codable, Hashable {
         self.localDay = localDay ?? LocalDate(occurredAt, in: TimeZone(identifier: timeZoneID) ?? TimeZone.current)
         self.timeZoneID = timeZoneID
         self.locationName = locationName
+        self.placeLocation = placeLocation
         self.mood = mood
         self.tags = tags
         self.isFavorite = isFavorite
@@ -312,6 +318,7 @@ struct ItineraryItem: Identifiable, Codable, Hashable {
     var endAt: Date?
     var timeZoneID: String
     var locationName: String
+    var placeLocation: PlaceLocation?
     var notes: String
     var createdAt: Date
     var updatedAt: Date
@@ -328,6 +335,7 @@ struct ItineraryItem: Identifiable, Codable, Hashable {
         endAt: Date? = nil,
         timeZoneID: String = TimeZone.current.identifier,
         locationName: String = "",
+        placeLocation: PlaceLocation? = nil,
         notes: String = "",
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
@@ -343,6 +351,7 @@ struct ItineraryItem: Identifiable, Codable, Hashable {
         self.endAt = endAt
         self.timeZoneID = timeZoneID
         self.locationName = locationName
+        self.placeLocation = placeLocation
         self.notes = notes
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -427,6 +436,7 @@ struct Reservation: Identifiable, Codable, Hashable {
     var endAt: Date?
     var endTimeZoneID: String?
     var locationName: String
+    var placeLocation: PlaceLocation?
     var notes: String
     var status: ReservationStatus
     var createdAt: Date
@@ -445,6 +455,7 @@ struct Reservation: Identifiable, Codable, Hashable {
         endAt: Date? = nil,
         endTimeZoneID: String? = nil,
         locationName: String = "",
+        placeLocation: PlaceLocation? = nil,
         notes: String = "",
         status: ReservationStatus = .active,
         createdAt: Date = Date(),
@@ -462,6 +473,7 @@ struct Reservation: Identifiable, Codable, Hashable {
         self.endAt = endAt
         self.endTimeZoneID = endTimeZoneID
         self.locationName = locationName
+        self.placeLocation = placeLocation
         self.notes = notes
         self.status = status
         self.createdAt = createdAt
@@ -598,6 +610,8 @@ struct Memo: Identifiable, Codable, Hashable {
 // MARK: - On-disk state
 
 struct AppData: Codable {
+    static let currentSchemaVersion = 2
+
     var schemaVersion: Int
     var trips: [Trip]
     var journalEntries: [JournalEntry]
@@ -606,7 +620,7 @@ struct AppData: Codable {
     var memos: [Memo]
 
     init(
-        schemaVersion: Int = 1,
+        schemaVersion: Int = AppData.currentSchemaVersion,
         trips: [Trip] = [],
         journalEntries: [JournalEntry] = [],
         itineraryItems: [ItineraryItem] = [],

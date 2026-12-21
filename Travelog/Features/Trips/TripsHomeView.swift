@@ -167,8 +167,9 @@ struct TripsHomeView: View {
             .cardSurface(padding: 6)
 
             Button {
-                store.loadSampleData()
-                Haptics.success()
+                if store.loadSampleData() {
+                    Haptics.success()
+                }
             } label: {
                 Label("载入示例旅程，先看看效果", systemImage: "sparkles")
             }

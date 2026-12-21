@@ -94,7 +94,7 @@ struct ReservationDetailView: View {
         ) {
             Button("移到最近删除", role: .destructive) {
                 store.softDeleteReservation(reservationID)
-                dismiss()
+                if store.saveError == nil { dismiss() }
             }
             Button("取消", role: .cancel) { }
         } message: {
@@ -108,6 +108,9 @@ struct ReservationDetailView: View {
             VStack(spacing: 16) {
                 header(reservation)
                 details(reservation)
+                if let place = reservation.placeLocation, place.isValidCoordinate {
+                    PlaceDetailCard(place: place, tint: Theme.primary)
+                }
                 actions(reservation)
             }
             .padding(.horizontal, Theme.pagePadding)
@@ -261,6 +264,7 @@ struct ReservationEditorView: View {
     @State private var endAt: Date
     @State private var endTimeZoneID: String
     @State private var locationName: String
+    @State private var placeLocation: PlaceLocation?
     @State private var notes: String
     @State private var validationMessage: String?
 
@@ -282,6 +286,7 @@ struct ReservationEditorView: View {
         _endAt = State(initialValue: reservation?.endAt ?? start.addingTimeInterval(86_400))
         _endTimeZoneID = State(initialValue: initialEndZone)
         _locationName = State(initialValue: reservation?.locationName ?? "")
+        _placeLocation = State(initialValue: reservation?.placeLocation)
         _notes = State(initialValue: reservation?.notes ?? "")
     }
 
@@ -358,7 +363,12 @@ struct ReservationEditorView: View {
             }
 
             Section("地点与备注") {
-                TextField("机场、酒店或地址（可选）", text: $locationName)
+                PlaceLocationField(
+                    placeholder: "机场、酒店或地址（可选）",
+                    locationName: $locationName,
+                    placeLocation: $placeLocation,
+                    suggestedCenter: store.trip(id: tripID)?.placeLocation?.coordinate
+                )
                 TextField("房型、座位、入住要求等（可选）", text: $notes, axis: .vertical)
                     .lineLimit(3...7)
             }
@@ -430,6 +440,7 @@ struct ReservationEditorView: View {
             reservation.endAt = finalEndAt
             reservation.endTimeZoneID = finalEndZone
             reservation.locationName = cleanLocation
+            reservation.placeLocation = placeLocation
             reservation.notes = cleanNotes
             store.updateReservation(reservation)
         } else {
@@ -444,10 +455,15 @@ struct ReservationEditorView: View {
                 endAt: finalEndAt,
                 endTimeZoneID: finalEndZone,
                 locationName: cleanLocation,
+                placeLocation: placeLocation,
                 notes: cleanNotes,
                 status: .active
             )
             store.addReservation(reservation)
+        }
+        if let message = store.takeSaveError() {
+            validationMessage = message
+            return
         }
         Haptics.success()
         dismiss()

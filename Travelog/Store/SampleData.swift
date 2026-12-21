@@ -10,7 +10,10 @@ extension AppStore {
     /// Adds a small, date-relative sample set without removing anything that is
     /// already on this phone. Dates are generated from today so the three trips
     /// demonstrate ongoing, upcoming and ended states at any time.
-    func loadSampleData() {
+    @discardableResult
+    func loadSampleData() -> Bool {
+        guard !isReadOnly else { return false }
+        return performBatch {
         let currentZone = TimeZone.current
         let today = LocalDate(Date(), in: currentZone)
 
@@ -27,7 +30,13 @@ extension AppStore {
             timeZoneID: "Asia/Tokyo",
             companions: "和小满",
             summary: "不赶景点的一周。早起去市场，下午随便坐一趟电车，晚上找一家小店慢慢吃。",
-            colorToken: "ocean"
+            colorToken: "ocean",
+            placeLocation: PlaceLocation(
+                name: "东京",
+                address: "日本东京都",
+                latitude: 35.6762,
+                longitude: 139.6503
+            )
         ))
 
         let tokyoDayTwo = tokyoStart.adding(days: 1)
@@ -40,6 +49,12 @@ extension AppStore {
             occurredAt: sampleMoment(tokyoDayTwo, 12, 40, in: tokyoZone),
             timeZoneID: "Asia/Tokyo",
             locationName: "新宿 · 思い出横丁",
+            placeLocation: PlaceLocation(
+                name: "新宿思い出横丁",
+                address: "日本东京都新宿区西新宿 1 丁目",
+                latitude: 35.6938,
+                longitude: 139.6995
+            ),
             mood: .happy,
             tags: ["美食", "初到"],
             isFavorite: true
@@ -52,6 +67,12 @@ extension AppStore {
             occurredAt: sampleMoment(tokyoDayTwo, 19, 20, in: tokyoZone),
             timeZoneID: "Asia/Tokyo",
             locationName: "涩谷十字路口",
+            placeLocation: PlaceLocation(
+                name: "涩谷十字路口",
+                address: "日本东京都涩谷区道玄坂 2 丁目",
+                latitude: 35.6595,
+                longitude: 139.7005
+            ),
             mood: .calm,
             tags: ["雨天", "城市漫步"]
         ))
@@ -65,6 +86,12 @@ extension AppStore {
             endAt: sampleMoment(tokyoStart, 9, 30, in: tokyoZone),
             timeZoneID: "Asia/Tokyo",
             locationName: "新宿格拉斯丽酒店",
+            placeLocation: PlaceLocation(
+                name: "新宿格拉斯丽酒店",
+                address: "日本东京都新宿区歌舞伎町 1-19-1",
+                latitude: 35.6955,
+                longitude: 139.7002
+            ),
             notes: "前台在 8 楼，入住时间是 15:00。"
         ))
         addItinerary(ItineraryItem(
@@ -76,6 +103,12 @@ extension AppStore {
             endAt: sampleMoment(tokyoStart, 17, 30, in: tokyoZone),
             timeZoneID: "Asia/Tokyo",
             locationName: "明治神宫",
+            placeLocation: PlaceLocation(
+                name: "明治神宫",
+                address: "日本东京都涩谷区代代木神园町 1-1",
+                latitude: 35.6764,
+                longitude: 139.6993
+            ),
             notes: "从原宿站步行约 5 分钟。"
         ))
         addItinerary(ItineraryItem(
@@ -86,6 +119,12 @@ extension AppStore {
             startAt: sampleMoment(tokyoDayTwo, 19, 0, in: tokyoZone),
             timeZoneID: "Asia/Tokyo",
             locationName: "涩谷 SKY",
+            placeLocation: PlaceLocation(
+                name: "涩谷 SKY",
+                address: "日本东京都涩谷区涩谷 2-24-12",
+                latitude: 35.6580,
+                longitude: 139.7016
+            ),
             notes: "日落前 30 分钟上观景台。"
         ))
         addItinerary(ItineraryItem(
@@ -96,6 +135,12 @@ extension AppStore {
             isAllDay: true,
             timeZoneID: "Asia/Tokyo",
             locationName: "下北泽",
+            placeLocation: PlaceLocation(
+                name: "下北泽",
+                address: "日本东京都世田谷区北泽 2 丁目",
+                latitude: 35.6614,
+                longitude: 139.6683
+            ),
             notes: "不设闹钟，睡到自然醒。"
         ))
 
@@ -110,6 +155,12 @@ extension AppStore {
             endAt: sampleMoment(tokyoEnd, 11, 0, in: tokyoZone),
             endTimeZoneID: "Asia/Tokyo",
             locationName: "东京都新宿区歌舞伎町 1-19-1",
+            placeLocation: PlaceLocation(
+                name: "新宿格拉斯丽酒店",
+                address: "日本东京都新宿区歌舞伎町 1-19-1",
+                latitude: 35.6955,
+                longitude: 139.7002
+            ),
             notes: "已含早餐。入住时出示护照。"
         ))
 
@@ -140,7 +191,13 @@ extension AppStore {
             timeZoneID: "Asia/Shanghai",
             companions: "和家人",
             summary: "环一次洱海，在古城住两晚。行程留白，不把假期排满。",
-            colorToken: "forest"
+            colorToken: "forest",
+            placeLocation: PlaceLocation(
+                name: "大理",
+                address: "中国云南省大理白族自治州",
+                latitude: 25.6065,
+                longitude: 100.2676
+            )
         ))
 
         addItinerary(ItineraryItem(
@@ -152,6 +209,12 @@ extension AppStore {
             endAt: sampleMoment(daliStart, 12, 0, in: chinaZone),
             timeZoneID: "Asia/Shanghai",
             locationName: "大理凤仪机场",
+            placeLocation: PlaceLocation(
+                name: "大理凤仪机场",
+                address: "中国云南省大理白族自治州大理市机场路",
+                latitude: 25.6494,
+                longitude: 100.3196
+            ),
             notes: "提前一天约好接机。"
         ))
         addItinerary(ItineraryItem(
@@ -162,6 +225,12 @@ extension AppStore {
             startAt: sampleMoment(daliStart, 15, 0, in: chinaZone),
             timeZoneID: "Asia/Shanghai",
             locationName: "大理古城",
+            placeLocation: PlaceLocation(
+                name: "大理古城",
+                address: "中国云南省大理白族自治州大理市大理镇",
+                latitude: 25.6929,
+                longitude: 100.1610
+            ),
             notes: "人民路、五华楼，晚上吃烤乳扇。"
         ))
         addItinerary(ItineraryItem(
@@ -173,6 +242,12 @@ extension AppStore {
             endAt: sampleMoment(daliStart.adding(days: 1), 17, 0, in: chinaZone),
             timeZoneID: "Asia/Shanghai",
             locationName: "龙龛码头 → 喜洲",
+            placeLocation: PlaceLocation(
+                name: "龙龛码头",
+                address: "中国云南省大理白族自治州大理市龙龛村",
+                latitude: 25.7040,
+                longitude: 100.1940
+            ),
             notes: "防晒、帽子和足够的水。"
         ))
 
@@ -187,6 +262,12 @@ extension AppStore {
             endAt: sampleMoment(daliStart, 12, 0, in: chinaZone),
             endTimeZoneID: "Asia/Shanghai",
             locationName: "大理凤仪机场",
+            placeLocation: PlaceLocation(
+                name: "大理凤仪机场",
+                address: "中国云南省大理白族自治州大理市机场路",
+                latitude: 25.6494,
+                longitude: 100.3196
+            ),
             notes: "提前 2 小时到机场，行李额 20kg。"
         ))
 
@@ -215,7 +296,13 @@ extension AppStore {
             timeZoneID: "Europe/Lisbon",
             companions: "一个人",
             summary: "第一次一个人去欧洲。迷路了很多次，也喝到了最好喝的咖啡。",
-            colorToken: "sunset"
+            colorToken: "sunset",
+            placeLocation: PlaceLocation(
+                name: "里斯本",
+                address: "葡萄牙里斯本",
+                latitude: 38.7223,
+                longitude: -9.1393
+            )
         ))
 
         addEntry(JournalEntry(
@@ -225,6 +312,12 @@ extension AppStore {
             occurredAt: sampleMoment(lisbonStart.adding(days: 2), 18, 10, in: lisbonZone),
             timeZoneID: "Europe/Lisbon",
             locationName: "28 路电车 · 格拉萨",
+            placeLocation: PlaceLocation(
+                name: "格拉萨观景台",
+                address: "Largo da Graça, 1170-165 Lisboa, Portugal",
+                latitude: 38.7186,
+                longitude: -9.1315
+            ),
             mood: .grateful,
             tags: ["日落", "电车"],
             isFavorite: true
@@ -236,6 +329,12 @@ extension AppStore {
             occurredAt: sampleMoment(lisbonStart.adding(days: 3), 10, 30, in: lisbonZone),
             timeZoneID: "Europe/Lisbon",
             locationName: "贝伦蛋挞店",
+            placeLocation: PlaceLocation(
+                name: "贝伦蛋挞店",
+                address: "R. de Belém 84-92, 1300-085 Lisboa, Portugal",
+                latitude: 38.6975,
+                longitude: -9.2032
+            ),
             mood: .happy,
             tags: ["美食", "一个人旅行"]
         ))
@@ -248,6 +347,12 @@ extension AppStore {
             startAt: sampleMoment(lisbonStart.adding(days: 1), 17, 30, in: lisbonZone),
             timeZoneID: "Europe/Lisbon",
             locationName: "Martim Moniz 站",
+            placeLocation: PlaceLocation(
+                name: "Martim Moniz 站",
+                address: "Praça Martim Moniz, 1100-341 Lisboa, Portugal",
+                latitude: 38.7161,
+                longitude: -9.1359
+            ),
             notes: "买一张 24 小时交通卡更划算。"
         ))
         addReservation(Reservation(
@@ -261,6 +366,12 @@ extension AppStore {
             endAt: sampleMoment(lisbonEnd, 11, 0, in: lisbonZone),
             endTimeZoneID: "Europe/Lisbon",
             locationName: "里斯本 · 格拉萨",
+            placeLocation: PlaceLocation(
+                name: "格拉萨",
+                address: "Graça, 1170 Lisboa, Portugal",
+                latitude: 38.7187,
+                longitude: -9.1320
+            ),
             notes: "钥匙在门口的信箱里，密码已记在手机备忘录。",
             status: .cancelled
         ))
@@ -294,5 +405,6 @@ extension AppStore {
                 ChecklistItem(text: "晴雨两用伞")
             ]
         ))
+        }
     }
 }

@@ -162,7 +162,7 @@ struct MemoDetailView: View {
         ) {
             Button("移到最近删除", role: .destructive) {
                 store.softDeleteMemo(memoID)
-                dismiss()
+                if store.saveError == nil { dismiss() }
             }
             Button("取消", role: .cancel) { }
         } message: {
@@ -345,6 +345,7 @@ struct MemoDetailView: View {
         let text = newItemText.trimmed
         guard !text.isEmpty else { return }
         store.addChecklistItem(to: id, text: text)
+        guard store.saveError == nil else { return }
         newItemText = ""
         Haptics.light()
     }
@@ -538,6 +539,10 @@ struct MemoEditorView: View {
                 items: finalItems
             )
             store.addMemo(memo)
+        }
+        if let message = store.takeSaveError() {
+            validationMessage = message
+            return
         }
         Haptics.success()
         dismiss()

@@ -5,7 +5,7 @@ import SwiftUI
 struct TrashView: View {
     @EnvironmentObject private var store: AppStore
 
-    @State private var activeAlert: TrashAlert?
+    @StateObject private var alerts = AppAlertCenter()
 
     private var items: [TrashItem] { store.trashItems }
 
@@ -70,9 +70,7 @@ struct TrashView: View {
         .onAppear {
             store.purgeExpiredTrash()
         }
-        .alert(item: $activeAlert) { alert in
-            makeAlert(alert)
-        }
+        .appAlerts(alerts)
     }
 
     private var retentionBanner: some View {
@@ -116,12 +114,13 @@ struct TrashView: View {
     // MARK: Actions
 
     private func restore(_ item: TrashItem) {
-        store.restoreTrashItem(item)
-        Haptics.success()
-        activeAlert = TrashAlert(
-            title: "已恢复",
-            message: "「\(item.title)」已经回到原来的位置。"
-        )
+        if store.restoreTrashItem(item) {
+            Haptics.success()
+            alerts.enqueue(AppAlert(
+                title: "已恢复",
+                message: "「\(item.title)」已经回到原来的位置。"
+            ))
+        }
     }
 
     private func requestPurge(of item: TrashItem) {
@@ -131,62 +130,50 @@ struct TrashView: View {
         } else {
             consequence = "这会从这台设备永久移除该项目，无法恢复。"
         }
-        activeAlert = TrashAlert(
+        alerts.enqueue(AppAlert(
             title: "彻底删除「\(item.title)」？",
             message: consequence,
             primaryTitle: "彻底删除",
             primaryDestructive: true,
             primaryAction: {
-                store.purgeTrashItem(item)
-                Haptics.light()
-                activeAlert = TrashAlert(
-                    title: "已彻底删除",
-                    message: "「\(item.title)」已永久移除。"
-                )
+                if store.purgeTrashItem(item) {
+                    Haptics.light()
+                    alerts.enqueue(AppAlert(
+                        title: "已彻底删除",
+                        message: "「\(item.title)」已永久移除。"
+                    ))
+                }
             },
             secondaryTitle: "取消"
-        )
+        ))
     }
 
     private func requestEmptyAll() {
         let count = items.count
-        activeAlert = TrashAlert(
+        alerts.enqueue(AppAlert(
             title: "清空最近删除？",
             message: "将永久删除这里的 \(count) 项内容，以及属于已删除旅程的全部记录和照片，无法恢复。",
             primaryTitle: "清空",
             primaryDestructive: true,
             primaryAction: {
                 let pending = store.trashItems
+                var purgedAll = true
                 for item in pending {
-                    store.purgeTrashItem(item)
+                    if !store.purgeTrashItem(item) {
+                        purgedAll = false
+                        break
+                    }
                 }
-                Haptics.light()
-                activeAlert = TrashAlert(
-                    title: "最近删除已清空",
-                    message: "已永久移除最近的删除内容。"
-                )
+                if purgedAll {
+                    Haptics.light()
+                    alerts.enqueue(AppAlert(
+                        title: "最近删除已清空",
+                        message: "已永久移除最近的删除内容。"
+                    ))
+                }
             },
             secondaryTitle: "取消"
-        )
-    }
-
-    private func makeAlert(_ alert: TrashAlert) -> Alert {
-        let primaryButton: Alert.Button = alert.primaryDestructive
-            ? .destructive(Text(alert.primaryTitle), action: alert.primaryAction)
-            : .default(Text(alert.primaryTitle), action: alert.primaryAction)
-        if let secondaryTitle = alert.secondaryTitle {
-            return Alert(
-                title: Text(alert.title),
-                message: Text(alert.message),
-                primaryButton: primaryButton,
-                secondaryButton: .cancel(Text(secondaryTitle))
-            )
-        }
-        return Alert(
-            title: Text(alert.title),
-            message: Text(alert.message),
-            dismissButton: primaryButton
-        )
+        ))
     }
 }
 
@@ -249,14 +236,4 @@ private struct TrashItemCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(padding: 14)
     }
-}
-
-private struct TrashAlert: Identifiable {
-    let id = UUID()
-    let title: String
-    let message: String
-    var primaryTitle: String = "好"
-    var primaryDestructive: Bool = false
-    var primaryAction: (() -> Void)? = nil
-    var secondaryTitle: String? = nil
 }
