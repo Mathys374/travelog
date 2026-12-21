@@ -285,7 +285,7 @@ struct ReminderRuleEditorView: View {
                 }
             }
 
-            Section("提醒时间") {
+            Section {
                 switch mode {
                 case .absolute:
                     DatePicker(
@@ -322,6 +322,8 @@ struct ReminderRuleEditorView: View {
                     DatePicker("提醒时刻", selection: clockBinding, displayedComponents: .hourAndMinute)
                         .environment(\.timeZone, zone)
                 }
+            } header: {
+                Text("提醒时间")
             } footer: {
                 switch mode {
                 case .absolute:
