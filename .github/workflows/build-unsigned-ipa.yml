@@ -1,0 +1,96 @@
+name: Build unsigned IPA
+
+# Two ways to start a build:
+#   1. Push to main (this workflow runs automatically).
+#   2. Open the Actions tab and choose "Run workflow".
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: travelog-unsigned-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-unsigned-ipa:
+    name: Build Travelog for iPhone (unsigned)
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Show Xcode toolchain
+        shell: bash
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+
+      - name: Compile for iPhone without code signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/xcodebuild.log"
+          echo "Developer directory: $(xcode-select -p)"
+          xcodebuild \
+            -project Travelog.xcodeproj \
+            -scheme Travelog \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee "$LOG"
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/Travelog.app"
+          if [[ ! -d "$APP" ]]; then
+            echo "::error::Travelog.app was not produced at $APP"
+            echo "Products directory contains:"
+            find "$RUNNER_TEMP/DerivedData/Build/Products" -maxdepth 3 -print || true
+            exit 1
+          fi
+          test -x "$APP/Travelog"
+          echo "Bundle identifier: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+          echo "Minimum iOS: $(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")"
+          lipo -info "$APP/Travelog"
+
+          rm -rf "$RUNNER_TEMP/ipa"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          /usr/bin/ditto "$APP" "$RUNNER_TEMP/ipa/Payload/Travelog.app"
+          cd "$RUNNER_TEMP/ipa"
+          /usr/bin/zip -qry -9 "$GITHUB_WORKSPACE/Travelog-unsigned.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/Travelog-unsigned.ipa"
+          shasum -a 256 "$GITHUB_WORKSPACE/Travelog-unsigned.ipa"
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Travelog-unsigned-ipa
+          path: Travelog-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Xcode build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcodebuild-log
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 14

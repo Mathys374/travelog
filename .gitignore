@@ -1,0 +1,17 @@
+# Local developer helpers (not needed by GitHub Actions or Xcode)
+.tools/
+.memsearch/
+
+# Local archives and build output
+dist/
+DerivedData/
+build/
+*.xcarchive
+*.xcresult
+*.ipa
+
+# User-specific Xcode state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+.DS_Store
