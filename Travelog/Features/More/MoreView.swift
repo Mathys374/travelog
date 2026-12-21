@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct MoreView: View {
     @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var reminderCoordinator: ReminderCoordinator
 
     @AppStorage(AppearanceMode.storageKey) private var appearanceRaw = AppearanceMode.system.rawValue
     @AppStorage("hapticsEnabled") private var hapticsEnabled = true
@@ -31,8 +32,8 @@ struct MoreView: View {
     }
 
     private var versionText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "2"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.3.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "3"
         return "\(version)（\(build)）"
     }
 
@@ -52,6 +53,7 @@ struct MoreView: View {
                     brandCard
                     appearanceSection
                     dataSection
+                    notificationSection
                     contentSection
                     aboutSection
                 }
@@ -240,6 +242,44 @@ struct MoreView: View {
 
     // MARK: Content and sample data
 
+    private var notificationSummary: String {
+        switch reminderCoordinator.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            return "通知已开启 · 已安排 \(reminderCoordinator.scheduledIDs.count) 条"
+        case .denied:
+            return "系统通知已关闭 · \(store.allReminders.count) 条提醒仍会保存"
+        case .notDetermined:
+            return store.allReminders.isEmpty ? "设置预订、行程和备忘的本地提醒" : "通知尚未开启 · \(store.allReminders.count) 条提醒待发送"
+        @unknown default:
+            return "查看通知权限与提醒状态"
+        }
+    }
+
+    private var notificationSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeading(title: "提醒")
+
+            NavigationLink {
+                NotificationSettingsView()
+            } label: {
+                SettingsRowLabel(
+                    icon: "bell.badge.fill",
+                    title: "通知与提醒",
+                    subtitle: notificationSummary,
+                    tint: Theme.accent,
+                    trailing: reminderCoordinator.overflowCount > 0 ? "\(reminderCoordinator.overflowCount) 条待安排" : nil,
+                    showsChevron: true
+                )
+            }
+            .buttonStyle(.plain)
+
+            Text("提醒只在本机发送，不会上传。你可以在旅程详情、预订、行程或备忘中设置和管理提醒。")
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.horizontal, 4)
+        }
+    }
+
     private var contentSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeading(title: "内容与示例")
@@ -287,7 +327,7 @@ struct MoreView: View {
             Button {
                 alerts.enqueue(AppAlert(
                     title: "清空全部数据？",
-                    message: "这会永久删除本机的全部旅程、记录、照片、行程、预订和备忘，且无法撤销。最近删除里的内容也会一并清除。建议先导出备份。",
+                    message: "这会永久删除本机的全部旅程、记录、照片、行程、预订、备忘和提醒，且无法撤销。最近删除里的内容也会一并清除。建议先导出备份。",
                     primaryTitle: "清空全部数据",
                     primaryDestructive: true,
                     primaryAction: {
@@ -350,7 +390,7 @@ struct MoreView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface(padding: 16)
 
-            Text("旅迹 · 0.2.0\n只做一本安静、属于你的旅行手账。")
+            Text("旅迹 · 0.3.0\n只做一本安静、属于你的旅行手账。")
                 .font(.caption2)
                 .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .center)

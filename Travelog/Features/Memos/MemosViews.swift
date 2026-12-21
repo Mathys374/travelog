@@ -184,6 +184,7 @@ struct MemoDetailView: View {
                 if !memo.bodyMarkdown.trimmed.isEmpty {
                     noteSection(memo)
                 }
+                ReminderDetailSection(targetKind: .memo, targetID: memo.id)
                 Text("更新于 \(DateText.yearMonthDay(memo.updatedAt))")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
@@ -358,6 +359,7 @@ struct MemoEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     private let original: Memo?
+    private let draftID: UUID
 
     @State private var kind: MemoKind
     @State private var title: String
@@ -367,9 +369,12 @@ struct MemoEditorView: View {
     @State private var items: [ChecklistItem]
     @State private var newItemText = ""
     @State private var validationMessage: String?
+    @State private var reminderDrafts: [ReminderDraft] = []
+    @State private var didLoadReminders = false
 
     init(memo: Memo? = nil, tripID: UUID? = nil, kind: MemoKind = .checklist) {
         self.original = memo
+        self.draftID = memo?.id ?? UUID()
         _kind = State(initialValue: memo?.kind ?? kind)
         _title = State(initialValue: memo?.title ?? "")
         _bodyMarkdown = State(initialValue: memo?.bodyMarkdown ?? "")
@@ -408,6 +413,14 @@ struct MemoEditorView: View {
                 }
                 Toggle("置顶", isOn: $isPinned)
             }
+
+            ReminderSection(
+                drafts: $reminderDrafts,
+                targetKind: .memo,
+                targetID: draftID,
+                tripID: tripID,
+                suggestedTimeZoneID: store.trip(id: tripID)?.timeZoneID ?? TimeZone.current.identifier
+            )
         }
         .themedForm()
         .navigationTitle(original == nil ? "新建备忘" : "编辑备忘")
@@ -425,6 +438,12 @@ struct MemoEditorView: View {
             Button("好", role: .cancel) { validationMessage = nil }
         } message: {
             Text(validationMessage ?? "")
+        }
+        .onAppear {
+            guard !didLoadReminders else { return }
+            didLoadReminders = true
+            reminderDrafts = store.reminders(for: .memo, targetID: draftID)
+                .map(ReminderDraft.init(reminder:))
         }
     }
 
@@ -521,27 +540,38 @@ struct MemoEditorView: View {
             return
         }
 
-        if var updated = original {
-            updated.kind = kind
-            updated.title = cleanTitle
-            updated.bodyMarkdown = cleanBody
-            updated.tripID = tripID
-            updated.isPinned = isPinned
-            updated.items = finalItems
-            store.updateMemo(updated)
-        } else {
-            let memo = Memo(
-                tripID: tripID,
-                kind: kind,
-                title: cleanTitle,
-                bodyMarkdown: cleanBody,
-                isPinned: isPinned,
-                items: finalItems
-            )
-            store.addMemo(memo)
+        let saved = store.performBatch {
+            if var updated = original {
+                updated.kind = kind
+                updated.title = cleanTitle
+                updated.bodyMarkdown = cleanBody
+                updated.tripID = tripID
+                updated.isPinned = isPinned
+                updated.items = finalItems
+                store.updateMemo(updated)
+            } else {
+                let memo = Memo(
+                    id: draftID,
+                    tripID: tripID,
+                    kind: kind,
+                    title: cleanTitle,
+                    bodyMarkdown: cleanBody,
+                    isPinned: isPinned,
+                    items: finalItems
+                )
+                store.addMemo(memo)
+            }
+            let reminders = reminderDrafts.map {
+                $0.materialized(for: .memo, targetID: draftID)
+            }
+            store.replaceReminders(for: .memo, targetID: draftID, with: reminders)
         }
         if let message = store.takeSaveError() {
             validationMessage = message
+            return
+        }
+        guard saved else {
+            validationMessage = "保存失败，请重试。"
             return
         }
         Haptics.success()

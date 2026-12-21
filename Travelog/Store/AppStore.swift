@@ -123,10 +123,11 @@ final class AppStore: ObservableObject {
             if decoded.schemaVersion < AppData.currentSchemaVersion {
                 var migrated = decoded
                 migrated.schemaVersion = AppData.currentSchemaVersion
-                guard let backupURL = Self.makeRecoveryCopy(of: url, prefix: "pre-v2") else {
+                ReminderEngine.recalculateRules(in: &migrated)
+                guard let backupURL = Self.makeRecoveryCopy(of: url, prefix: "pre-v\(decoded.schemaVersion)") else {
                     return (
                         decoded,
-                        "已读取版本 1 数据，但未能保存升级前副本。为保护原文件，本次不升级、不清理照片，也不允许用导入覆盖原数据库。请先释放存储空间后重新打开 App 再试。",
+                        "已读取版本 \(decoded.schemaVersion) 数据，但未能保存升级前副本。为保护原文件，本次不升级、不清理照片，也不允许用导入覆盖原数据库。请先释放存储空间后重新打开 App 再试。",
                         true,
                         false
                     )
@@ -196,12 +197,18 @@ final class AppStore: ObservableObject {
             return false
         }
         do {
+            // Derived reminder times are part of the saved state. Recalculating
+            // before encoding keeps the database and the notification plan in
+            // sync after an anchor changed. A failed write restores the
+            // previous snapshot below, including the previous fire times.
+            ReminderEngine.recalculateRules(in: &data)
             let directory = databaseURL.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let encoded = try AppCoding.encoder().encode(data)
             try encoded.write(to: databaseURL, options: .atomic)
             saveError = nil
             lastSavedData = data
+            NotificationCenter.default.post(name: .travelogDataDidChange, object: nil)
             return true
         } catch {
             data = lastSavedData
@@ -294,6 +301,8 @@ final class AppStore: ObservableObject {
         let memosBefore = data.memos.count
         data.memos.removeAll { isExpired($0.deletedAt) }
         if data.memos.count != memosBefore { mutated = true }
+
+        if removeOrphanReminders() { mutated = true }
 
         if mutated, persist() {
             cleanupOrphanImages()
@@ -466,6 +475,27 @@ final class AppStore: ObservableObject {
         guard let memo = data.memos.first(where: { $0.id == id }), memo.deletedAt == nil else { return nil }
         if let tripID = memo.tripID, !activeTripIDs.contains(tripID) { return nil }
         return memo
+    }
+
+    // Reminders
+
+    var allReminders: [Reminder] {
+        data.reminders
+            .filter { $0.deletedAt == nil }
+            .sorted { ($0.fireAt, $0.id.uuidString) < ($1.fireAt, $1.id.uuidString) }
+    }
+
+    func reminders(for targetKind: ReminderTargetKind, targetID: UUID) -> [Reminder] {
+        data.reminders
+            .filter { $0.deletedAt == nil && $0.targetKind == targetKind && $0.targetID == targetID }
+            .sorted { ($0.fireAt, $0.id.uuidString) < ($1.fireAt, $1.id.uuidString) }
+    }
+
+    func reminder(id: UUID) -> Reminder? {
+        guard let reminder = data.reminders.first(where: { $0.id == id }), reminder.deletedAt == nil else {
+            return nil
+        }
+        return reminder
     }
 
     // Trash
@@ -800,6 +830,105 @@ final class AppStore: ObservableObject {
         persist()
     }
 
+    // MARK: Reminder mutations
+
+    /// Creates or updates one reminder. A new reminder receives the normal
+    /// timestamps; an existing one keeps its creation time and trash marker.
+    func upsertReminder(_ reminder: Reminder) {
+        guard ensureWritable() else { return }
+        let now = Date()
+        var value = reminder
+        if let index = data.reminders.firstIndex(where: { $0.id == reminder.id }) {
+            value.createdAt = data.reminders[index].createdAt
+            value.deletedAt = data.reminders[index].deletedAt
+            value.updatedAt = now
+            data.reminders[index] = value
+        } else {
+            value.createdAt = now
+            value.updatedAt = now
+            value.deletedAt = nil
+            data.reminders.append(value)
+        }
+        persist()
+    }
+
+    func setReminderEnabled(_ id: UUID, isEnabled: Bool) {
+        guard ensureWritable() else { return }
+        guard let index = data.reminders.firstIndex(where: { $0.id == id && $0.deletedAt == nil }) else { return }
+        guard data.reminders[index].isEnabled != isEnabled else { return }
+        data.reminders[index].isEnabled = isEnabled
+        data.reminders[index].updatedAt = Date()
+        persist()
+    }
+
+    func softDeleteReminder(_ id: UUID) {
+        guard ensureWritable() else { return }
+        guard let index = data.reminders.firstIndex(where: { $0.id == id && $0.deletedAt == nil }) else { return }
+        let now = Date()
+        data.reminders[index].deletedAt = now
+        data.reminders[index].updatedAt = now
+        persist()
+    }
+
+    /// Applies the editor's whole reminder list for one target: new drafts are
+    /// inserted, edited drafts are updated in place and reminders missing from
+    /// the drafts are soft-deleted. Call inside `performBatch` alongside the
+    /// target mutation to make both writes atomic.
+    @discardableResult
+    func replaceReminders(for targetKind: ReminderTargetKind, targetID: UUID, with drafts: [Reminder]) -> Bool {
+        guard ensureWritable() else { return false }
+        let now = Date()
+        let draftIDs = Set(drafts.map { $0.id })
+        let existingIDs = data.reminders
+            .filter { $0.targetKind == targetKind && $0.targetID == targetID && $0.deletedAt == nil }
+            .map { $0.id }
+
+        for var draft in drafts {
+            draft.targetKind = targetKind
+            draft.targetID = targetID
+            draft.deletedAt = nil
+            if let index = data.reminders.firstIndex(where: { $0.id == draft.id }) {
+                draft.createdAt = data.reminders[index].createdAt
+                var unchangedProbe = draft
+                unchangedProbe.updatedAt = data.reminders[index].updatedAt
+                if unchangedProbe != data.reminders[index] {
+                    draft.updatedAt = now
+                    data.reminders[index] = draft
+                }
+            } else {
+                draft.createdAt = now
+                draft.updatedAt = now
+                data.reminders.append(draft)
+            }
+        }
+
+        for existingID in existingIDs where !draftIDs.contains(existingID) {
+            guard let index = data.reminders.firstIndex(where: { $0.id == existingID }) else { continue }
+            data.reminders[index].deletedAt = now
+            data.reminders[index].updatedAt = now
+        }
+        return persist()
+    }
+
+    /// Removes reminder records whose target no longer exists at all. Soft
+    /// deletion alone is intentionally not enough: restoring a target from the
+    /// trash should let its still-valid reminder be scheduled again.
+    @discardableResult
+    private func removeOrphanReminders() -> Bool {
+        let reservationIDs = Set(data.reservations.map { $0.id })
+        let itineraryIDs = Set(data.itineraryItems.map { $0.id })
+        let memoIDs = Set(data.memos.map { $0.id })
+        let before = data.reminders.count
+        data.reminders.removeAll { reminder in
+            switch reminder.targetKind {
+            case .reservation: return !reservationIDs.contains(reminder.targetID)
+            case .itineraryItem: return !itineraryIDs.contains(reminder.targetID)
+            case .memo: return !memoIDs.contains(reminder.targetID)
+            }
+        }
+        return data.reminders.count != before
+    }
+
     // MARK: Trash mutations
 
     @discardableResult
@@ -853,6 +982,7 @@ final class AppStore: ObservableObject {
         case .memo:
             data.memos.removeAll { $0.id == item.entityID }
         }
+        removeOrphanReminders()
         guard persist() else { return false }
         cleanupOrphanImages()
         return true
@@ -985,11 +1115,18 @@ extension AppStore {
             updatedAt: { $0.updatedAt },
             preserve: { candidate, _ in candidate }
         )
+        let reminders = Self.merge(
+            &data.reminders,
+            incoming: envelope.data.reminders,
+            id: { $0.id },
+            updatedAt: { $0.updatedAt },
+            preserve: { candidate, _ in candidate }
+        )
 
         var added = 0
         var updated = 0
         var skipped = 0
-        for counts in [trips, entries, itinerary, reservations, memos] {
+        for counts in [trips, entries, itinerary, reservations, memos, reminders] {
             added += counts.added
             updated += counts.updated
             skipped += counts.skipped

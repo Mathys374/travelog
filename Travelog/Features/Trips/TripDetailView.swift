@@ -36,6 +36,7 @@ private enum TripActiveSheet: Identifiable {
     case newMemo
     case editMemo(Memo)
     case tripMap
+    case reminders
 
     var id: String {
         switch self {
@@ -48,6 +49,7 @@ private enum TripActiveSheet: Identifiable {
         case .newMemo: return "newMemo"
         case .editMemo(let memo): return "memo-\(memo.id.uuidString)"
         case .tripMap: return "tripMap"
+        case .reminders: return "reminders"
         }
     }
 }
@@ -139,6 +141,14 @@ struct TripDetailView: View {
                     tint: Theme.accent
                 ) {
                     activeSheet = .tripMap
+                }
+                MapEntryCard(
+                    systemName: "bell.badge.fill",
+                    title: "通知与提醒",
+                    subtitle: reminderEntrySubtitle(),
+                    tint: Theme.primary
+                ) {
+                    activeSheet = .reminders
                 }
                 sectionPicker
                 selectedContent(trip)
@@ -403,6 +413,15 @@ struct TripDetailView: View {
             : "\(count) 个位置已点亮，轻点查看旅程地图"
     }
 
+    private func reminderEntrySubtitle() -> String {
+        let count = store.allReminders.filter { reminder in
+            ReminderEngine.targetInfo(for: reminder.targetKind, id: reminder.targetID, in: store.data)?.tripID == tripID
+        }.count
+        return count == 0
+            ? "为预订、行程和备忘设置本地提醒"
+            : "\(count) 条提醒 · 查看状态与系统通知权限"
+    }
+
     private func suggestedDay(for trip: Trip) -> LocalDate {
         let today = LocalDate(Date(), in: trip.timeZone)
         return trip.contains(today) ? today : trip.startLocalDate
@@ -452,6 +471,10 @@ struct TripDetailView: View {
             }
         case .tripMap:
             TripMapView(tripID: trip.id)
+        case .reminders:
+            NavigationStack {
+                NotificationSettingsView()
+            }
         }
     }
 }

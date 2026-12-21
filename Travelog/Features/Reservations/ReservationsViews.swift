@@ -108,6 +108,7 @@ struct ReservationDetailView: View {
             VStack(spacing: 16) {
                 header(reservation)
                 details(reservation)
+                ReminderDetailSection(targetKind: .reservation, targetID: reservation.id)
                 if let place = reservation.placeLocation, place.isValidCoordinate {
                     PlaceDetailCard(place: place, tint: Theme.primary)
                 }
@@ -252,6 +253,7 @@ struct ReservationEditorView: View {
 
     let tripID: UUID
     private let original: Reservation?
+    private let draftID: UUID
 
     @State private var didPrepare: Bool
     @State private var kind: ReservationKind
@@ -267,10 +269,13 @@ struct ReservationEditorView: View {
     @State private var placeLocation: PlaceLocation?
     @State private var notes: String
     @State private var validationMessage: String?
+    @State private var reminderDrafts: [ReminderDraft] = []
+    @State private var didLoadReminders = false
 
     init(tripID: UUID, reservation: Reservation? = nil) {
         self.tripID = tripID
         self.original = reservation
+        self.draftID = reservation?.id ?? UUID()
         let start = reservation?.startAt ?? Date()
         let initialStartZone = reservation?.startTimeZoneID ?? TimeZone.current.identifier
         let initialEndZone = reservation?.endTimeZoneID ?? initialStartZone
@@ -311,7 +316,10 @@ struct ReservationEditorView: View {
                 }
             }
         }
-        .onAppear { prepareIfNeeded() }
+        .onAppear {
+            prepareIfNeeded()
+            loadRemindersIfNeeded()
+        }
         .alert("还不能保存", isPresented: validationPresented) {
             Button("好", role: .cancel) { validationMessage = nil }
         } message: {
@@ -372,6 +380,14 @@ struct ReservationEditorView: View {
                 TextField("房型、座位、入住要求等（可选）", text: $notes, axis: .vertical)
                     .lineLimit(3...7)
             }
+
+            ReminderSection(
+                drafts: $reminderDrafts,
+                targetKind: .reservation,
+                targetID: draftID,
+                tripID: tripID,
+                suggestedTimeZoneID: store.trip(id: tripID)?.timeZoneID ?? TimeZone.current.identifier
+            )
         }
         .themedForm()
     }
@@ -410,6 +426,13 @@ struct ReservationEditorView: View {
         endTimeZoneID = trip.timeZoneID
     }
 
+    private func loadRemindersIfNeeded() {
+        guard !didLoadReminders else { return }
+        didLoadReminders = true
+        reminderDrafts = store.reminders(for: .reservation, targetID: draftID)
+            .map(ReminderDraft.init(reminder:))
+    }
+
     private func save() {
         guard let trip = store.trip(id: tripID) else { return }
         let cleanTitle = title.trimmed
@@ -429,40 +452,51 @@ struct ReservationEditorView: View {
         let finalEndAt: Date? = hasEndTime ? endAt : nil
         let finalEndZone: String? = hasEndTime ? endTimeZoneID : nil
 
-        if var reservation = original {
-            reservation.tripID = trip.id
-            reservation.kind = kind
-            reservation.title = cleanTitle
-            reservation.provider = cleanProvider
-            reservation.confirmationNumber = cleanConfirmation
-            reservation.startAt = startAt
-            reservation.startTimeZoneID = startTimeZoneID
-            reservation.endAt = finalEndAt
-            reservation.endTimeZoneID = finalEndZone
-            reservation.locationName = cleanLocation
-            reservation.placeLocation = placeLocation
-            reservation.notes = cleanNotes
-            store.updateReservation(reservation)
-        } else {
-            let reservation = Reservation(
-                tripID: trip.id,
-                kind: kind,
-                title: cleanTitle,
-                provider: cleanProvider,
-                confirmationNumber: cleanConfirmation,
-                startAt: startAt,
-                startTimeZoneID: startTimeZoneID,
-                endAt: finalEndAt,
-                endTimeZoneID: finalEndZone,
-                locationName: cleanLocation,
-                placeLocation: placeLocation,
-                notes: cleanNotes,
-                status: .active
-            )
-            store.addReservation(reservation)
+        let saved = store.performBatch {
+            if var reservation = original {
+                reservation.tripID = trip.id
+                reservation.kind = kind
+                reservation.title = cleanTitle
+                reservation.provider = cleanProvider
+                reservation.confirmationNumber = cleanConfirmation
+                reservation.startAt = startAt
+                reservation.startTimeZoneID = startTimeZoneID
+                reservation.endAt = finalEndAt
+                reservation.endTimeZoneID = finalEndZone
+                reservation.locationName = cleanLocation
+                reservation.placeLocation = placeLocation
+                reservation.notes = cleanNotes
+                store.updateReservation(reservation)
+            } else {
+                let reservation = Reservation(
+                    id: draftID,
+                    tripID: trip.id,
+                    kind: kind,
+                    title: cleanTitle,
+                    provider: cleanProvider,
+                    confirmationNumber: cleanConfirmation,
+                    startAt: startAt,
+                    startTimeZoneID: startTimeZoneID,
+                    endAt: finalEndAt,
+                    endTimeZoneID: finalEndZone,
+                    locationName: cleanLocation,
+                    placeLocation: placeLocation,
+                    notes: cleanNotes,
+                    status: .active
+                )
+                store.addReservation(reservation)
+            }
+            let reminders = reminderDrafts.map {
+                $0.materialized(for: .reservation, targetID: draftID)
+            }
+            store.replaceReminders(for: .reservation, targetID: draftID, with: reminders)
         }
         if let message = store.takeSaveError() {
             validationMessage = message
+            return
+        }
+        guard saved else {
+            validationMessage = "保存失败，请重试。"
             return
         }
         Haptics.success()

@@ -610,7 +610,7 @@ struct Memo: Identifiable, Codable, Hashable {
 // MARK: - On-disk state
 
 struct AppData: Codable {
-    static let currentSchemaVersion = 2
+    static let currentSchemaVersion = 3
 
     var schemaVersion: Int
     var trips: [Trip]
@@ -618,6 +618,7 @@ struct AppData: Codable {
     var itineraryItems: [ItineraryItem]
     var reservations: [Reservation]
     var memos: [Memo]
+    var reminders: [Reminder]
 
     init(
         schemaVersion: Int = AppData.currentSchemaVersion,
@@ -625,7 +626,8 @@ struct AppData: Codable {
         journalEntries: [JournalEntry] = [],
         itineraryItems: [ItineraryItem] = [],
         reservations: [Reservation] = [],
-        memos: [Memo] = []
+        memos: [Memo] = [],
+        reminders: [Reminder] = []
     ) {
         self.schemaVersion = schemaVersion
         self.trips = trips
@@ -633,6 +635,7 @@ struct AppData: Codable {
         self.itineraryItems = itineraryItems
         self.reservations = reservations
         self.memos = memos
+        self.reminders = reminders
     }
 
     init(from decoder: Decoder) throws {
@@ -643,9 +646,11 @@ struct AppData: Codable {
         self.itineraryItems = try container.decodeIfPresent([ItineraryItem].self, forKey: .itineraryItems) ?? []
         self.reservations = try container.decodeIfPresent([Reservation].self, forKey: .reservations) ?? []
         self.memos = try container.decodeIfPresent([Memo].self, forKey: .memos) ?? []
+        self.reminders = try container.decodeIfPresent([Reminder].self, forKey: .reminders) ?? []
     }
 
     var isEmpty: Bool {
-        trips.isEmpty && journalEntries.isEmpty && itineraryItems.isEmpty && reservations.isEmpty && memos.isEmpty
+        trips.isEmpty && journalEntries.isEmpty && itineraryItems.isEmpty
+            && reservations.isEmpty && memos.isEmpty && reminders.isEmpty
     }
 }

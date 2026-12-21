@@ -158,6 +158,7 @@ struct ItineraryEditorView: View {
     let trip: Trip
     private let original: ItineraryItem?
     private let tripZone: TimeZone
+    private let draftID: UUID
 
     @State private var title: String
     @State private var kind: ItineraryKind
@@ -169,12 +170,15 @@ struct ItineraryEditorView: View {
     @State private var placeLocation: PlaceLocation?
     @State private var notes: String
     @State private var validationMessage: String?
+    @State private var reminderDrafts: [ReminderDraft] = []
+    @State private var didLoadReminders = false
 
     init(trip: Trip, item: ItineraryItem? = nil, initialDay: LocalDate? = nil) {
         self.trip = trip
         self.original = item
         let zone = TimeZone(identifier: trip.timeZoneID) ?? TimeZone.current
         self.tripZone = zone
+        self.draftID = item?.id ?? UUID()
         let day = item?.localDay ?? initialDay ?? trip.startLocalDate
         let fallbackStart = day.date(in: zone, hour: 9, minute: 0) ?? Date()
         let start = item?.startAt ?? fallbackStart
@@ -239,6 +243,14 @@ struct ItineraryEditorView: View {
                 TextField("补充说明，例如：提前预约、带什么（可选）", text: $notes, axis: .vertical)
                     .lineLimit(3...7)
             }
+
+            ReminderSection(
+                drafts: $reminderDrafts,
+                targetKind: .itineraryItem,
+                targetID: draftID,
+                tripID: trip.id,
+                suggestedTimeZoneID: trip.timeZoneID
+            )
         }
         .environment(\.timeZone, tripZone)
         .themedForm()
@@ -257,6 +269,12 @@ struct ItineraryEditorView: View {
             if hasEndTime {
                 endTime = endTime.addingTimeInterval(newValue.timeIntervalSince(oldValue))
             }
+        }
+        .onAppear {
+            guard !didLoadReminders else { return }
+            didLoadReminders = true
+            reminderDrafts = store.reminders(for: .itineraryItem, targetID: draftID)
+                .map(ReminderDraft.init(reminder:))
         }
         .alert("还不能保存", isPresented: validationPresented) {
             Button("好", role: .cancel) { validationMessage = nil }
@@ -303,36 +321,47 @@ struct ItineraryEditorView: View {
         let startAt: Date? = timeMode == .scheduled ? startTime : nil
         let endAt: Date? = timeMode == .scheduled && hasEndTime ? endTime : nil
 
-        if var item = original {
-            item.localDay = localDay
-            item.title = cleanTitle
-            item.kind = kind
-            item.isAllDay = isAllDay
-            item.startAt = startAt
-            item.endAt = endAt
-            item.timeZoneID = trip.timeZoneID
-            item.locationName = locationName.trimmed
-            item.placeLocation = placeLocation
-            item.notes = notes.trimmed
-            store.updateItinerary(item)
-        } else {
-            let item = ItineraryItem(
-                tripID: trip.id,
-                localDay: localDay,
-                title: cleanTitle,
-                kind: kind,
-                isAllDay: isAllDay,
-                startAt: startAt,
-                endAt: endAt,
-                timeZoneID: trip.timeZoneID,
-                locationName: locationName.trimmed,
-                placeLocation: placeLocation,
-                notes: notes.trimmed
-            )
-            store.addItinerary(item)
+        let saved = store.performBatch {
+            if var item = original {
+                item.localDay = localDay
+                item.title = cleanTitle
+                item.kind = kind
+                item.isAllDay = isAllDay
+                item.startAt = startAt
+                item.endAt = endAt
+                item.timeZoneID = trip.timeZoneID
+                item.locationName = locationName.trimmed
+                item.placeLocation = placeLocation
+                item.notes = notes.trimmed
+                store.updateItinerary(item)
+            } else {
+                let item = ItineraryItem(
+                    id: draftID,
+                    tripID: trip.id,
+                    localDay: localDay,
+                    title: cleanTitle,
+                    kind: kind,
+                    isAllDay: isAllDay,
+                    startAt: startAt,
+                    endAt: endAt,
+                    timeZoneID: trip.timeZoneID,
+                    locationName: locationName.trimmed,
+                    placeLocation: placeLocation,
+                    notes: notes.trimmed
+                )
+                store.addItinerary(item)
+            }
+            let reminders = reminderDrafts.map {
+                $0.materialized(for: .itineraryItem, targetID: draftID)
+            }
+            store.replaceReminders(for: .itineraryItem, targetID: draftID, with: reminders)
         }
         if let message = store.takeSaveError() {
             validationMessage = message
+            return
+        }
+        guard saved else {
+            validationMessage = "保存失败，请重试。"
             return
         }
         Haptics.success()
