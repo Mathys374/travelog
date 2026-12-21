@@ -140,7 +140,9 @@ enum TravelMapData {
 
     static func allPoints(store: AppStore) -> [TravelMapPoint] {
         let activeTrips = store.activeTrips
-        var points = activeTrips.flatMap { points(forTrip: $0, store: store) }
+        var points: [TravelMapPoint] = activeTrips.flatMap {
+            TravelMapData.points(forTrip: $0, store: store)
+        }
         let activeTripIDs = Set(activeTrips.map(\.id))
 
         for entry in store.allLiveEntries {

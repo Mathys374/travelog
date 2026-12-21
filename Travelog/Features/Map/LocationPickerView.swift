@@ -391,7 +391,7 @@ struct LocationPickerView: View {
         } else if !results.isEmpty {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(results) { place in
+                    ForEach(results, id: \.self) { place in
                         Button {
                             applyCandidate(place)
                         } label: {

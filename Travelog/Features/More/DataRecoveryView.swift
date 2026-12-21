@@ -176,7 +176,7 @@ struct DataRecoveryView: View {
 
     // MARK: - Import
 
-    private func handlePickedFile(_ result: Result<URL, Error>) {
+    private func handlePickedFile(_ result: Result<[URL], Error>) {
         switch result {
         case .failure(let error):
             let nsError = error as NSError
@@ -188,7 +188,8 @@ struct DataRecoveryView: View {
                 message: error.localizedDescription
             ))
 
-        case .success(let url):
+        case .success(let urls):
+            guard let url = urls.first else { return }
             let accessing = url.startAccessingSecurityScopedResource()
             defer {
                 if accessing {
