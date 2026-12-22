@@ -29,6 +29,35 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v6
 
+      - name: Inject AMap iOS key from Actions secret
+        shell: bash
+        env:
+          AMAP_IOS_API_KEY: ${{ secrets.AMAP_IOS_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${AMAP_IOS_API_KEY:-}" ]]; then
+            echo "::error::Missing repository Actions secret AMAP_IOS_API_KEY."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          key = os.environ["AMAP_IOS_API_KEY"].strip()
+          if not re.fullmatch(r"[0-9A-Fa-f]{32}", key):
+              raise SystemExit("AMAP_IOS_API_KEY must be a 32-character hexadecimal iOS key.")
+
+          path = Path("Travelog/Config/AMapConfiguration.swift")
+          source = path.read_text(encoding="utf-8")
+          pattern = r'(static let apiKey: String = ")[^"\r\n]*(")'
+          updated, count = re.subn(pattern, lambda m: m.group(1) + key + m.group(2), source)
+          if count != 1:
+              raise SystemExit("Expected exactly one AMapConfiguration.apiKey assignment.")
+          path.write_text(updated, encoding="utf-8")
+          print("Injected AMap iOS key from the repository secret (value redacted).")
+          PY
+
       - name: Show Xcode toolchain
         shell: bash
         run: |
