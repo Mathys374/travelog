@@ -1,108 +1,23 @@
 import SwiftUI
-import MapKit
 import CoreLocation
 import Combine
 
-// MARK: - System place lookup
+// MARK: - AMap place lookup
 
-/// Thin wrappers around Apple's local search and reverse geocoding. MapKit is
-/// free on iOS and needs neither an API key nor a third-party account.
+/// The picker's search entry point. AMap handles keywords and reverse
+/// geocoding; in-flight UI tasks are invalidated by the picker's own tokens.
 @MainActor
 enum PlaceSearchService {
-    private static let geocoder = CLGeocoder()
-
     static func search(query: String, near center: CLLocationCoordinate2D?) async throws -> [PlaceLocation] {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = query
-        if let center, CLLocationCoordinate2DIsValid(center) {
-            request.region = MKCoordinateRegion(
-                center: center,
-                latitudinalMeters: 60_000,
-                longitudinalMeters: 60_000
-            )
-        }
-        let search = MKLocalSearch(request: request)
-        let response = try await search.start()
-
-        var places: [PlaceLocation] = []
-        for item in response.mapItems {
-            if let place = place(from: item) {
-                places.append(place)
-            }
-            if places.count >= 12 { break }
-        }
-        return places
+        try await AMapClient.shared.searchPlaces(query: query, near: center)
     }
 
     static func reverseGeocode(_ coordinate: CLLocationCoordinate2D) async throws -> PlaceLocation? {
         guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
-        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        let placemarks = try await geocoder.reverseGeocodeLocation(
-            location,
-            preferredLocale: Locale(identifier: "zh_CN")
-        )
-        guard let placemark = placemarks.first else { return nil }
-        return place(from: placemark, coordinate: coordinate)
+        return try await AMapClient.shared.reverseGeocode(coordinate)
     }
 
-    /// Stops an in-flight lookup so rapid map taps do not pile up geocode
-    /// requests (Apple rate-limits them). The next tap starts a fresh lookup.
-    static func cancelReverseGeocode() {
-        geocoder.cancelGeocode()
-    }
-
-    private static func place(from mapItem: MKMapItem) -> PlaceLocation? {
-        let mark = mapItem.placemark
-        let detailedAddress = address(from: mark)
-        let itemName = mapItem.name?.trimmed ?? ""
-        let markName = mark.name?.trimmed ?? ""
-        let rawName = itemName.isEmpty ? markName : itemName
-        let name = rawName.isEmpty ? (detailedAddress.isEmpty ? "地图上的地点" : detailedAddress) : rawName
-        let address = detailedAddress == name ? "" : detailedAddress
-        return makePlace(name: name, address: address, coordinate: mark.coordinate)
-    }
-
-    private static func place(from placemark: CLPlacemark, coordinate: CLLocationCoordinate2D) -> PlaceLocation? {
-        let detailedAddress = address(from: placemark)
-        let markName = placemark.name?.trimmed ?? ""
-        let areaName = placemark.locality?.trimmed ?? placemark.administrativeArea?.trimmed ?? ""
-        let rawName = markName.isEmpty ? areaName : markName
-        let name = rawName.isEmpty ? (detailedAddress.isEmpty ? "地图上的地点" : detailedAddress) : rawName
-        let address = detailedAddress == name ? "" : detailedAddress
-        return makePlace(name: name, address: address, coordinate: coordinate)
-    }
-
-    private static func makePlace(name: String, address: String, coordinate: CLLocationCoordinate2D) -> PlaceLocation? {
-        guard coordinate.latitude.isFinite, coordinate.longitude.isFinite, CLLocationCoordinate2DIsValid(coordinate) else {
-            return nil
-        }
-        let place = PlaceLocation(
-            name: name,
-            address: address,
-            latitude: coordinate.latitude,
-            longitude: coordinate.longitude
-        )
-        return place.isValidCoordinate ? place : nil
-    }
-
-    private static func address(from placemark: CLPlacemark) -> String {
-        let components: [String?] = [
-            placemark.country,
-            placemark.administrativeArea,
-            placemark.locality ?? placemark.subAdministrativeArea,
-            placemark.subLocality,
-            placemark.thoroughfare,
-            placemark.subThoroughfare,
-        ]
-        var seen = Set<String>()
-        var parts: [String] = []
-        for component in components {
-            let value = component?.trimmed ?? ""
-            guard !value.isEmpty, seen.insert(value).inserted else { continue }
-            parts.append(value)
-        }
-        return parts.joined(separator: " ")
-    }
+    static func cancelReverseGeocode() {}
 }
 
 // MARK: - One-shot current location
@@ -193,16 +108,16 @@ final class UserLocationProvider: NSObject, ObservableObject, CLLocationManagerD
 
 // MARK: - Picker
 
-/// Search Apple Maps or tap anywhere on the map to associate a coordinate with
-/// an app record. No account, key, or network request happens until the user
-/// opens this screen and searches, geocodes, or localizes.
+/// Search with AMap or tap anywhere on the AMap map to associate a coordinate
+/// with an app record. An empty key is shown inline; manual coordinate
+/// selection still works and naming can be edited by hand.
 struct LocationPickerView: View {
     @Environment(\.dismiss) private var dismiss
 
     let initialPlace: PlaceLocation?
     let onSelect: (PlaceLocation) -> Void
 
-    @State private var cameraPosition: MapCameraPosition
+    @State private var viewport: TravelMapViewport
     @State private var selectedCoordinate: CLLocationCoordinate2D?
     @State private var placeName: String
     @State private var placeAddress: String
@@ -243,11 +158,14 @@ struct LocationPickerView: View {
         }()
         let center = validInitial?.coordinate ?? validSuggestion ?? TravelMapGeometry.defaultCenter
         referenceCenter = center
-
-        let span = validInitial == nil
-            ? MKCoordinateSpan(latitudeDelta: 0.45, longitudeDelta: 0.45)
-            : MKCoordinateSpan(latitudeDelta: 0.04, longitudeDelta: 0.04)
-        _cameraPosition = State(initialValue: .region(MKCoordinateRegion(center: center, span: span)))
+        let span: CLLocationDegrees = validInitial == nil ? 0.45 : 0.04
+        _viewport = State(
+            initialValue: TravelMapViewport(
+                center: center,
+                latitudeDelta: span,
+                longitudeDelta: span
+            )
+        )
         _selectedCoordinate = State(initialValue: validInitial?.coordinate)
         _placeName = State(initialValue: validInitial?.name ?? "")
         _placeAddress = State(initialValue: validInitial?.address ?? "")
@@ -269,6 +187,7 @@ struct LocationPickerView: View {
                     Button("取消") { dismiss() }
                 }
             }
+            .onAppear { AMapRuntime.configure() }
             .onReceive(locationProvider.$location.compactMap { $0 }) { location in
                 handleCurrentLocation(location)
             }
@@ -277,7 +196,6 @@ struct LocationPickerView: View {
                 reverseTask?.cancel()
                 lookupToken = UUID()
                 isResolving = false
-                PlaceSearchService.cancelReverseGeocode()
             }
             .alert("还不能使用这个地点", isPresented: validationPresented) {
                 Button("好", role: .cancel) {}
@@ -294,8 +212,6 @@ struct LocationPickerView: View {
         )
     }
 
-    // Programmatic fills (search results, reverse geocoding) must not count
-    // as manual edits. Only text typed through these bindings bumps a revision.
     private var placeNameBinding: Binding<String> {
         Binding(
             get: { placeName },
@@ -434,24 +350,34 @@ struct LocationPickerView: View {
 
     // MARK: Map
 
+    private var mapMarkers: [TravelMapMarker] {
+        guard let coordinate = selectedCoordinate else { return [] }
+        return [
+            TravelMapMarker(
+                id: "picker.pin",
+                coordinate: coordinate,
+                symbol: "mappin",
+                tint: UIColor(Theme.accent),
+                isSelected: true
+            )
+        ]
+    }
+
     private var mapArea: some View {
         ZStack {
-            MapReader { proxy in
-                Map(position: $cameraPosition, interactionModes: [.pan, .zoom]) {
-                    if let coordinate = selectedCoordinate {
-                        Annotation("已选位置", coordinate: coordinate, anchor: .bottom) {
-                            MapPinBadge(symbol: "mappin", tint: Theme.accent, isSelected: true)
-                        }
-                    }
+            TravelMapBackdrop(tint: Theme.primary)
+            AMapOverview(
+                markers: mapMarkers,
+                polylines: [],
+                viewport: viewport,
+                mode: .standard,
+                showsUserLocation: false,
+                allowsInteraction: true,
+                onSelectMarker: { _ in },
+                onMapTap: { coordinate in
+                    chooseCoordinate(coordinate)
                 }
-                .mapStyle(.standard(elevation: .flat))
-                .onTapGesture { screenPoint in
-                    if let coordinate = proxy.convert(screenPoint, from: .local) {
-                        chooseCoordinate(coordinate)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            )
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("点按地图任意位置选点")
@@ -484,6 +410,13 @@ struct LocationPickerView: View {
                             .font(.caption2)
                             .foregroundStyle(Theme.textSecondary)
                     }
+                }
+                if !AMapConfiguration.isConfigured {
+                    Text(AMapRuntime.missingKeyMessage)
+                        .font(.caption2)
+                        .foregroundStyle(Theme.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 240, alignment: .leading)
                 }
             }
             .padding(10)
@@ -561,9 +494,6 @@ struct LocationPickerView: View {
 
     // MARK: Actions
 
-    /// Invalidates any running search and restores the idle state. A task only
-    /// publishes its outcome when it is still the latest request for the exact
-    /// text in the field.
     private func cancelPendingSearch() {
         searchTask?.cancel()
         searchTask = nil
@@ -590,6 +520,11 @@ struct LocationPickerView: View {
             cancelPendingSearch()
             results = []
             searchMessage = "请输入地点名称、景点或地址。"
+            return
+        }
+        guard AMapConfiguration.isConfigured else {
+            results = []
+            searchMessage = AMapRuntime.missingKeyMessage
             return
         }
         isSearchFieldFocused = false
@@ -620,7 +555,7 @@ struct LocationPickerView: View {
         } catch {
             guard !Task.isCancelled, searchToken == token, query.trimmed == text else { return }
             isSearching = false
-            searchMessage = "搜索没有完成，请检查网络后重试，或直接点按地图选点。"
+            searchMessage = error.localizedDescription
         }
     }
 
@@ -628,12 +563,13 @@ struct LocationPickerView: View {
         guard place.isValidCoordinate else { return }
         lookupToken = UUID()
         reverseTask?.cancel()
-        PlaceSearchService.cancelReverseGeocode()
         isResolving = false
         reverseMessage = nil
         selectedCoordinate = place.coordinate
         placeName = place.name
         placeAddress = place.address
+        placeNameRevision = UUID()
+        placeAddressRevision = UUID()
         results = []
         searchMessage = nil
         query = place.displayName
@@ -651,7 +587,6 @@ struct LocationPickerView: View {
         let addressRevisionAtRequest = placeAddressRevision
         selectedCoordinate = coordinate
         reverseTask?.cancel()
-        PlaceSearchService.cancelReverseGeocode()
         reverseMessage = nil
         validationMessage = nil
         placeName = ""
@@ -671,14 +606,22 @@ struct LocationPickerView: View {
                     if !nameWasEdited { placeName = resolved.name }
                     if !addressWasEdited { placeAddress = resolved.address }
                 } else {
-                    useCoordinateFallback(for: coordinate, nameWasEdited: nameWasEdited, addressWasEdited: addressWasEdited)
+                    useCoordinateFallback(
+                        for: coordinate,
+                        nameWasEdited: nameWasEdited,
+                        addressWasEdited: addressWasEdited
+                    )
                 }
             } catch {
                 guard !Task.isCancelled, lookupToken == token else { return }
                 isResolving = false
                 let nameWasEdited = placeNameRevision != nameRevisionAtRequest
                 let addressWasEdited = placeAddressRevision != addressRevisionAtRequest
-                useCoordinateFallback(for: coordinate, nameWasEdited: nameWasEdited, addressWasEdited: addressWasEdited)
+                useCoordinateFallback(
+                    for: coordinate,
+                    nameWasEdited: nameWasEdited,
+                    addressWasEdited: addressWasEdited
+                )
             }
         }
     }
@@ -690,7 +633,9 @@ struct LocationPickerView: View {
     ) {
         if !nameWasEdited { placeName = "地图上的地点" }
         if !addressWasEdited { placeAddress = coordinateText(coordinate) }
-        reverseMessage = "暂时无法识别地点名称，可直接修改名称，或使用坐标。"
+        reverseMessage = AMapConfiguration.isConfigured
+            ? "暂时无法识别地点名称，可直接修改名称，或使用坐标。"
+            : "高德地图 Key 尚未配置，已用坐标作为地址。可直接修改名称。"
     }
 
     private func handleCurrentLocation(_ location: CLLocation) {
@@ -703,7 +648,6 @@ struct LocationPickerView: View {
     private func clearSelection() {
         lookupToken = UUID()
         reverseTask?.cancel()
-        PlaceSearchService.cancelReverseGeocode()
         selectedCoordinate = nil
         placeName = ""
         placeAddress = ""
@@ -737,14 +681,11 @@ struct LocationPickerView: View {
     }
 
     private func centerCamera(on coordinate: CLLocationCoordinate2D, span: CLLocationDegrees) {
-        withAnimation(.easeInOut(duration: 0.3)) {
-            cameraPosition = .region(
-                MKCoordinateRegion(
-                    center: coordinate,
-                    span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)
-                )
-            )
-        }
+        viewport = TravelMapViewport(
+            center: coordinate,
+            latitudeDelta: span,
+            longitudeDelta: span
+        )
     }
 
     private func coordinateText(_ coordinate: CLLocationCoordinate2D) -> String {

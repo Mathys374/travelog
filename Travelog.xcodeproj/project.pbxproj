@@ -10,12 +10,15 @@
 		944569103EA96015C1FF8B1B /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE72D662C2EF6F93E3EE7F1 /* AppDelegate.swift */; };
 		F00BAEF3E46B3CF581093A8B /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37A1C29932167FEEC34F60B5 /* RootView.swift */; };
 		15319CDFE4804692BC84562D /* TravelogApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4464CD5F68A2520D89C26F6 /* TravelogApp.swift */; };
+		57A9423D4687F9FD4805A7C6 /* AMapConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DE25D1AB203E629FDD726FA /* AMapConfiguration.swift */; };
 		8F7558B24291636442E41151 /* AlertCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99308186E01F2F33F5FE4752 /* AlertCenter.swift */; };
 		985EB96DB834C6B3C9F08818 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96B37A6829A88E51E84BD49 /* Components.swift */; };
 		9CFC5985D26E0F96DF1BAE18 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C26C1E60D5E9F937C23DFD /* Theme.swift */; };
 		506C7DD013F0E700AC21F215 /* FootprintsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91786AA83FE2BE93A680914F /* FootprintsView.swift */; };
 		EDC8DBE23B9AF905074E2B11 /* ItineraryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50F8DE59BD19F8DCCBBE2019 /* ItineraryViews.swift */; };
 		30CEA19539AF336EBADB6206 /* JournalViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E99BE609AEB678BEBDA80F7 /* JournalViews.swift */; };
+		26AAC5F0E9E6828CD72D84C3 /* AMapMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 477E4516C82BCA98C7D6942B /* AMapMapView.swift */; };
+		8E5C93DEB7F9D5654EA10986 /* AMapServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 086CDE816F648A3ACB1E3988 /* AMapServices.swift */; };
 		276D6C3DA8595B3C5FEEF944 /* LocationPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C1DD70C736F50806D2C9EE5 /* LocationPickerView.swift */; };
 		996DA3FCE9C3E3745161BC6F /* PlaceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECE98102E7FF5929E385506E /* PlaceViews.swift */; };
 		FC87A0CC57B31ED4D8C2F540 /* TravelMapRoadPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C23F9EFF934E8FCA52653E1 /* TravelMapRoadPlanner.swift */; };
@@ -49,12 +52,15 @@
 		CEE72D662C2EF6F93E3EE7F1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		37A1C29932167FEEC34F60B5 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		C4464CD5F68A2520D89C26F6 /* TravelogApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelogApp.swift; sourceTree = "<group>"; };
+		1DE25D1AB203E629FDD726FA /* AMapConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AMapConfiguration.swift; sourceTree = "<group>"; };
 		99308186E01F2F33F5FE4752 /* AlertCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertCenter.swift; sourceTree = "<group>"; };
 		C96B37A6829A88E51E84BD49 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		02C26C1E60D5E9F937C23DFD /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		91786AA83FE2BE93A680914F /* FootprintsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootprintsView.swift; sourceTree = "<group>"; };
 		50F8DE59BD19F8DCCBBE2019 /* ItineraryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItineraryViews.swift; sourceTree = "<group>"; };
 		3E99BE609AEB678BEBDA80F7 /* JournalViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalViews.swift; sourceTree = "<group>"; };
+		477E4516C82BCA98C7D6942B /* AMapMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AMapMapView.swift; sourceTree = "<group>"; };
+		086CDE816F648A3ACB1E3988 /* AMapServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AMapServices.swift; sourceTree = "<group>"; };
 		6C1DD70C736F50806D2C9EE5 /* LocationPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationPickerView.swift; sourceTree = "<group>"; };
 		ECE98102E7FF5929E385506E /* PlaceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceViews.swift; sourceTree = "<group>"; };
 		7C23F9EFF934E8FCA52653E1 /* TravelMapRoadPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelMapRoadPlanner.swift; sourceTree = "<group>"; };
@@ -116,6 +122,7 @@
 			isa = PBXGroup;
 			children = (
 				BDAF9998B6FE3C9AAEBDB641 /* App */,
+				54B6762145265E10C1BFB153 /* Config */,
 				E5B7B79814D1FF1622400AD1 /* DesignSystem */,
 				8D1DE993A5EB53FDDF6B0BD5 /* Features */,
 				48B08B7E458C28732AE7E4A2 /* Models */,
@@ -133,6 +140,14 @@
 				C4464CD5F68A2520D89C26F6 /* TravelogApp.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		54B6762145265E10C1BFB153 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				1DE25D1AB203E629FDD726FA /* AMapConfiguration.swift */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		E5B7B79814D1FF1622400AD1 /* DesignSystem */ = {
@@ -213,6 +228,8 @@
 		19F3AA846D0DCA9EC6206656 /* Map */ = {
 			isa = PBXGroup;
 			children = (
+				477E4516C82BCA98C7D6942B /* AMapMapView.swift */,
+				086CDE816F648A3ACB1E3988 /* AMapServices.swift */,
 				6C1DD70C736F50806D2C9EE5 /* LocationPickerView.swift */,
 				ECE98102E7FF5929E385506E /* PlaceViews.swift */,
 				7C23F9EFF934E8FCA52653E1 /* TravelMapRoadPlanner.swift */,
@@ -347,12 +364,15 @@
 				944569103EA96015C1FF8B1B /* AppDelegate.swift in Sources */,
 				F00BAEF3E46B3CF581093A8B /* RootView.swift in Sources */,
 				15319CDFE4804692BC84562D /* TravelogApp.swift in Sources */,
+				57A9423D4687F9FD4805A7C6 /* AMapConfiguration.swift in Sources */,
 				8F7558B24291636442E41151 /* AlertCenter.swift in Sources */,
 				985EB96DB834C6B3C9F08818 /* Components.swift in Sources */,
 				9CFC5985D26E0F96DF1BAE18 /* Theme.swift in Sources */,
 				506C7DD013F0E700AC21F215 /* FootprintsView.swift in Sources */,
 				EDC8DBE23B9AF905074E2B11 /* ItineraryViews.swift in Sources */,
 				30CEA19539AF336EBADB6206 /* JournalViews.swift in Sources */,
+				26AAC5F0E9E6828CD72D84C3 /* AMapMapView.swift in Sources */,
+				8E5C93DEB7F9D5654EA10986 /* AMapServices.swift in Sources */,
 				276D6C3DA8595B3C5FEEF944 /* LocationPickerView.swift in Sources */,
 				996DA3FCE9C3E3745161BC6F /* PlaceViews.swift in Sources */,
 				FC87A0CC57B31ED4D8C2F540 /* TravelMapRoadPlanner.swift in Sources */,
@@ -510,7 +530,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "旅迹";
@@ -524,7 +544,11 @@
 				"$(inherited)",
 				"@executable_path/Frameworks",
 			);
-				MARKETING_VERSION = 0.5.0;
+				MARKETING_VERSION = 0.6.0;
+				OTHER_LDFLAGS = (
+				"$(inherited)",
+				"-ObjC",
+			);
 				PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -542,7 +566,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "旅迹";
@@ -556,7 +580,11 @@
 				"$(inherited)",
 				"@executable_path/Frameworks",
 			);
-				MARKETING_VERSION = 0.5.0;
+				MARKETING_VERSION = 0.6.0;
+				OTHER_LDFLAGS = (
+				"$(inherited)",
+				"-ObjC",
+			);
 				PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

@@ -1,5 +1,5 @@
 import SwiftUI
-import MapKit
+import UIKit
 import CoreLocation
 
 // MARK: - Map data model
@@ -197,33 +197,37 @@ enum TravelMapGeometry {
     static func region(
         forPlaces places: [PlaceLocation],
         fallback: CLLocationCoordinate2D? = nil
-    ) -> MKCoordinateRegion {
+    ) -> TravelMapViewport {
         let validPlaces = places.filter { $0.isValidCoordinate }
         guard !validPlaces.isEmpty else {
             if let fallback, isValid(fallback) {
-                return MKCoordinateRegion(
+                return TravelMapViewport(
                     center: fallback,
-                    span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
+                    latitudeDelta: 0.08,
+                    longitudeDelta: 0.08
                 )
             }
-            return MKCoordinateRegion(
+            return TravelMapViewport(
                 center: defaultCenter,
-                span: MKCoordinateSpan(latitudeDelta: 26, longitudeDelta: 26)
+                latitudeDelta: 26,
+                longitudeDelta: 26
             )
         }
 
         if validPlaces.count == 1, let only = validPlaces.first {
-            return MKCoordinateRegion(
+            return TravelMapViewport(
                 center: only.coordinate,
-                span: MKCoordinateSpan(latitudeDelta: 0.035, longitudeDelta: 0.035)
+                latitudeDelta: 0.035,
+                longitudeDelta: 0.035
             )
         }
 
         let latitudes = validPlaces.map(\.latitude)
         guard let minLat = latitudes.min(), let maxLat = latitudes.max() else {
-            return MKCoordinateRegion(
+            return TravelMapViewport(
                 center: validPlaces[0].coordinate,
-                span: MKCoordinateSpan(latitudeDelta: 0.035, longitudeDelta: 0.035)
+                latitudeDelta: 0.035,
+                longitudeDelta: 0.035
             )
         }
 
@@ -270,16 +274,17 @@ enum TravelMapGeometry {
             latitude: centerLatitude,
             longitude: centerLongitude
         )
-        return MKCoordinateRegion(
+        return TravelMapViewport(
             center: center,
-            span: MKCoordinateSpan(latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta)
+            latitudeDelta: latitudeDelta,
+            longitudeDelta: longitudeDelta
         )
     }
 
     static func region(
         forPoints points: [TravelMapPoint],
         fallback: CLLocationCoordinate2D? = nil
-    ) -> MKCoordinateRegion {
+    ) -> TravelMapViewport {
         region(forPlaces: points.map(\.place), fallback: fallback)
     }
 
@@ -300,7 +305,7 @@ enum TravelMapDisplayMode: String, CaseIterable, Identifiable {
 
     case standard
     case satellite
-    case hybrid
+    case traffic
 
     var id: String { rawValue }
 
@@ -308,7 +313,7 @@ enum TravelMapDisplayMode: String, CaseIterable, Identifiable {
         switch self {
         case .standard: return "标准"
         case .satellite: return "卫星"
-        case .hybrid: return "混合"
+        case .traffic: return "路况"
         }
     }
 
@@ -316,23 +321,22 @@ enum TravelMapDisplayMode: String, CaseIterable, Identifiable {
         switch self {
         case .standard: return "map"
         case .satellite: return "globe"
-        case .hybrid: return "square.on.square"
+        case .traffic: return "car.side.fill"
         }
     }
 }
 
 private enum TravelMapRoutePalette {
-    static let casing = Color(hex: 0x123F38)
-    static let line = Color(hex: 0xFFD166)
-    static let fallbackLine = Color(hex: 0xF4A261)
+    static let casing = UIColor(red: 18 / 255, green: 63 / 255, blue: 56 / 255, alpha: 1)
+    static let line = UIColor(red: 1, green: 209 / 255, blue: 102 / 255, alpha: 1)
+    static let fallbackLine = UIColor(red: 244 / 255, green: 162 / 255, blue: 97 / 255, alpha: 1)
 }
 
 // MARK: - Full-screen map
 
 /// Shared map surface for a single trip and for the global footprints map.
-/// It always owns its NavigationStack so it can be presented directly in a
-/// sheet; selecting a pin reveals an in-map action card instead of chaining
-/// alerts or sheets.
+/// Rendering and route planning are provided by AMap; the screen never touches
+/// or stores route results in the user's trip data.
 struct TravelMapScreen: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -344,11 +348,13 @@ struct TravelMapScreen: View {
     let fallbackCenter: CLLocationCoordinate2D?
     let yearFilter: MapYearFilter?
 
-    @State private var cameraPosition: MapCameraPosition
+    @State private var viewport: TravelMapViewport
     @State private var selectedKind: TravelMapPointKind?
     @State private var selectedPointID: String?
     @AppStorage(TravelMapDisplayMode.storageKey)
     private var displayModeRaw = TravelMapDisplayMode.standard.rawValue
+    @AppStorage(TravelMapTravelMode.storageKey)
+    private var travelModeRaw = TravelMapTravelMode.driving.rawValue
     @State private var roadPlan: TravelMapRoadPlan?
     @State private var plannedRouteSignature: String?
     @State private var roadRetryToken = 0
@@ -367,10 +373,8 @@ struct TravelMapScreen: View {
         self.routes = routes
         self.fallbackCenter = fallbackCenter
         self.yearFilter = yearFilter
-        _cameraPosition = State(
-            initialValue: .region(
-                TravelMapGeometry.region(forPoints: points, fallback: fallbackCenter)
-            )
+        _viewport = State(
+            initialValue: TravelMapGeometry.region(forPoints: points, fallback: fallbackCenter)
         )
     }
 
@@ -389,12 +393,8 @@ struct TravelMapScreen: View {
         TravelMapDisplayMode(rawValue: displayModeRaw) ?? .standard
     }
 
-    private var activeMapStyle: MapStyle {
-        switch displayMode {
-        case .standard: return .standard(elevation: .flat)
-        case .satellite: return .imagery(elevation: .flat)
-        case .hybrid: return .hybrid(elevation: .flat)
-        }
+    private var travelMode: TravelMapTravelMode {
+        TravelMapTravelMode(rawValue: travelModeRaw) ?? .driving
     }
 
     /// Route sketches belong to itinerary pins and disappear with that filter.
@@ -403,7 +403,6 @@ struct TravelMapScreen: View {
         return routes
     }
 
-    /// The map requests directions only for the currently visible daily chain.
     /// Coordinates in the signature make an edited place or time order reload.
     private var roadRouteSignature: String? {
         guard !visibleRoutes.isEmpty else { return nil }
@@ -416,14 +415,15 @@ struct TravelMapScreen: View {
     }
 
     private var roadTaskKey: String {
-        "\(roadRouteSignature ?? "hidden")|\(roadRetryToken)"
+        "\(roadRouteSignature ?? "hidden")|\(travelMode.rawValue)|\(roadRetryToken)"
     }
 
     private var visibleRoadPlan: TravelMapRoadPlan? {
         guard let roadPlan,
               let plannedRouteSignature,
               let roadRouteSignature,
-              plannedRouteSignature == roadRouteSignature else { return nil }
+              plannedRouteSignature == roadRouteSignature,
+              roadPlan.mode == travelMode else { return nil }
         return roadPlan
     }
 
@@ -443,47 +443,60 @@ struct TravelMapScreen: View {
         points.map { "\($0.id)|\($0.place.latitude)|\($0.place.longitude)" }
     }
 
+    private var markers: [TravelMapMarker] {
+        visiblePoints.map { point in
+            TravelMapMarker(
+                id: point.id,
+                coordinate: point.coordinate,
+                symbol: point.kind.symbol,
+                tint: UIColor(point.kind.tint),
+                isSelected: selectedPointID == point.id
+            )
+        }
+    }
+
+    private var overlayPolylines: [TravelMapPolylineStyle] {
+        var lines: [TravelMapPolylineStyle] = []
+        for leg in visibleRoadLegs {
+            lines.append(
+                TravelMapPolylineStyle(
+                    id: "\(leg.id).casing",
+                    coordinates: leg.coordinates,
+                    color: TravelMapRoutePalette.casing,
+                    width: leg.isRoadRoute ? 8 : 6,
+                    isDashed: false
+                )
+            )
+            lines.append(
+                TravelMapPolylineStyle(
+                    id: "\(leg.id).line",
+                    coordinates: leg.coordinates,
+                    color: leg.isRoadRoute
+                        ? TravelMapRoutePalette.line
+                        : TravelMapRoutePalette.fallbackLine,
+                    width: leg.isRoadRoute ? 4 : 3,
+                    isDashed: !leg.isRoadRoute
+                )
+            )
+        }
+        return lines
+    }
+
     var body: some View {
         NavigationStack {
-            Map(position: $cameraPosition, interactionModes: [.pan, .zoom]) {
-                ForEach(visibleRoadLegs) { leg in
-                    MapPolyline(coordinates: leg.coordinates)
-                        .stroke(
-                            TravelMapRoutePalette.casing,
-                            style: StrokeStyle(
-                                lineWidth: leg.isRoadRoute ? 8 : 6,
-                                lineCap: .round,
-                                lineJoin: .round
-                            )
-                        )
-                }
-                ForEach(visibleRoadLegs) { leg in
-                    MapPolyline(coordinates: leg.coordinates)
-                        .stroke(
-                            leg.isRoadRoute
-                                ? TravelMapRoutePalette.line
-                                : TravelMapRoutePalette.fallbackLine,
-                            style: roadStrokeStyle(for: leg)
-                        )
-                }
-                ForEach(visiblePoints) { point in
-                    Annotation(point.title, coordinate: point.coordinate, anchor: .bottom) {
-                        Button {
-                            selectedPointID = point.id
-                            Haptics.selection()
-                        } label: {
-                            MapPinBadge(
-                                symbol: point.kind.symbol,
-                                tint: point.kind.tint,
-                                isSelected: point.id == selectedPointID
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(point.kind.label)：\(point.title)")
-                    }
-                }
+            ZStack {
+                TravelMapBackdrop(tint: Theme.primary)
+                AMapOverview(
+                    markers: markers,
+                    polylines: overlayPolylines,
+                    viewport: viewport,
+                    mode: displayMode,
+                    showsUserLocation: false,
+                    allowsInteraction: true,
+                    onSelectMarker: selectMarker,
+                    onMapTap: nil
+                )
             }
-            .mapStyle(activeMapStyle)
             .safeAreaInset(edge: .top, spacing: 0) {
                 topFilterBar
             }
@@ -500,6 +513,9 @@ struct TravelMapScreen: View {
                     mapModeMenu
                 }
             }
+            .onAppear {
+                AMapRuntime.configure()
+            }
             .onChange(of: selectedKind) { _, newKind in
                 selectedPointID = nil
                 let filtered: [TravelMapPoint]
@@ -514,6 +530,10 @@ struct TravelMapScreen: View {
                 selectedKind = nil
                 selectedPointID = nil
                 fitCamera(to: points)
+            }
+            .onChange(of: travelModeRaw) { _, _ in
+                roadPlan = nil
+                plannedRouteSignature = nil
             }
             .onChange(of: yearFilter?.years ?? []) { _, newYears in
                 guard let yearFilter,
@@ -545,7 +565,7 @@ struct TravelMapScreen: View {
         }
         .accessibilityLabel("地图模式")
         .accessibilityValue(displayMode.label)
-        .accessibilityHint("选择标准、卫星或混合底图")
+        .accessibilityHint("选择标准、卫星或路况底图")
     }
 
     @ViewBuilder
@@ -598,8 +618,58 @@ struct TravelMapScreen: View {
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.vertical, 8)
             }
+
+            if !routes.isEmpty {
+                Divider()
+                    .overlay(Theme.separator)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        Label("路线", systemImage: "arrow.triangle.swap")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                        ForEach(TravelMapTravelMode.allCases) { mode in
+                            FilterChip(
+                                title: mode.label,
+                                isSelected: travelMode == mode
+                            ) {
+                                travelModeRaw = mode.rawValue
+                                Haptics.selection()
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.vertical, 8)
+                }
+                .disabled(visibleRoutes.isEmpty)
+                .opacity(visibleRoutes.isEmpty ? 0.4 : 1)
+            }
+
+            if !AMapConfiguration.isConfigured {
+                missingKeyNotice
+            }
         }
         .background(Theme.background.opacity(0.96))
+    }
+
+    private var missingKeyNotice: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "key.slash.fill")
+                .foregroundStyle(Theme.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("高德地图 Key 尚未配置")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text("底图和路线暂不可用。请在 Travelog/Config/AMapConfiguration.swift 中填写 iOS Key 后重新构建。")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.vertical, 8)
+        .background(Theme.warning.opacity(0.10))
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -637,50 +707,51 @@ struct TravelMapScreen: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(Theme.surface)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Theme.separator, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Theme.separator, lineWidth: 1)
+            )
             .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 2)
             .padding(.horizontal, Theme.pagePadding)
             .padding(.bottom, 12)
         }
     }
 
-    private func roadStrokeStyle(for leg: TravelMapRoadLeg) -> StrokeStyle {
-        if leg.isRoadRoute {
-            return StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
-        }
-        return StrokeStyle(
-            lineWidth: 3,
-            lineCap: .round,
-            lineJoin: .round,
-            dash: [5, 5]
-        )
-    }
-
     @ViewBuilder
     private var roadStatusContent: some View {
-        if let plan = visibleRoadPlan {
+        if !AMapConfiguration.isConfigured {
+            Label("配置高德地图 Key 后可生成\(travelMode.label)路线", systemImage: "key.slash")
+                .font(.caption2.weight(.medium))
+                .multilineTextAlignment(.center)
+        } else if let plan = visibleRoadPlan {
             if plan.roadLegCount > 0, plan.fallbackLegCount == 0 {
-                Label(roadSummary(for: plan), systemImage: "car.fill")
+                Label(roadSummary(for: plan), systemImage: plan.mode.symbol)
                     .font(.caption2.weight(.medium))
-                Text("Apple 地图驾车路线 · 仅供参考，请以实时路况为准")
+                Text("高德地图\(plan.mode.label)路线 · 时间与距离仅供参考")
                     .font(.caption2)
                     .multilineTextAlignment(.center)
             } else {
                 VStack(spacing: 3) {
                     Label(
                         plan.roadLegCount == 0
-                            ? "道路规划暂不可用，已用虚线作直线示意"
-                            : "已规划 \(plan.roadLegCount)/\(plan.legs.count) 段道路，其余为虚线直线示意",
+                            ? "路线规划未完成，已用虚线作直线示意"
+                            : "已规划 \(plan.roadLegCount)/\(plan.legs.count) 段路线，其余为虚线直线示意",
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .multilineTextAlignment(.center)
+                    if let reason = plan.failureReason {
+                        Text(reason)
+                            .font(.caption2)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(3)
+                    }
                     Button("重试") {
                         retryRoadPlanning()
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.primary)
-                    .accessibilityLabel("重新规划道路路线")
+                    .accessibilityLabel("重新规划路线")
                 }
                 .font(.caption2)
             }
@@ -688,7 +759,7 @@ struct TravelMapScreen: View {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.mini)
-                Text("正在按实际道路规划驾车路线…")
+                Text("正在用高德地图规划\(travelMode.label)路线…")
                     .multilineTextAlignment(.center)
             }
             .font(.caption2)
@@ -697,7 +768,7 @@ struct TravelMapScreen: View {
     }
 
     private func roadSummary(for plan: TravelMapRoadPlan) -> String {
-        var parts = ["驾车道路规划", "\(plan.roadLegCount) 段"]
+        var parts = ["高德\(plan.mode.label)路线", "\(plan.roadLegCount) 段"]
         let distance = plan.totalDistanceMeters
         if distance > 0 {
             if distance >= 1000 {
@@ -723,12 +794,15 @@ struct TravelMapScreen: View {
 
     @MainActor
     private func loadRoadPlanIfNeeded() async {
-        guard let signature = roadRouteSignature else { return }
-        if plannedRouteSignature == signature, roadPlan != nil { return }
+        guard AMapConfiguration.isConfigured, let signature = roadRouteSignature else { return }
+        let mode = travelMode
+        if plannedRouteSignature == signature, roadPlan?.mode == mode { return }
         roadPlan = nil
         let pendingRoutes = routes
-        let plan = await TravelMapRoadPlanner.plan(routes: pendingRoutes)
-        guard !Task.isCancelled, roadRouteSignature == signature else { return }
+        let plan = await TravelMapRoadPlanner.plan(routes: pendingRoutes, mode: mode)
+        guard !Task.isCancelled,
+              roadRouteSignature == signature,
+              travelMode == mode else { return }
         roadPlan = plan
         plannedRouteSignature = signature
     }
@@ -741,13 +815,13 @@ struct TravelMapScreen: View {
     }
 
     private func fitCamera(to list: [TravelMapPoint]) {
-        let region = TravelMapGeometry.region(
-            forPoints: list,
-            fallback: fallbackCenter
-        )
-        withAnimation(.easeInOut(duration: 0.35)) {
-            cameraPosition = .region(region)
-        }
+        viewport = TravelMapGeometry.region(forPoints: list, fallback: fallbackCenter)
+    }
+
+    private func selectMarker(_ id: String) {
+        guard visiblePoints.contains(where: { $0.id == id }) else { return }
+        selectedPointID = id
+        Haptics.selection()
     }
 }
 
@@ -797,7 +871,7 @@ struct TravelMapPointCard: View {
                 Button {
                     MapLauncher.open(point.place)
                 } label: {
-                    Label("Apple 地图", systemImage: "map")
+                    Label("高德地图", systemImage: "map")
                 }
             }
             .font(.footnote.weight(.semibold))

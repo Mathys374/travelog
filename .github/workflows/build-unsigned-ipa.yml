@@ -35,6 +35,13 @@ jobs:
           sw_vers
           uname -m
           xcodebuild -version
+          pod --version
+
+      - name: Install CocoaPods dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          pod install --verbose
 
       - name: Compile for iPhone without code signing
         shell: bash
@@ -43,7 +50,7 @@ jobs:
           LOG="$RUNNER_TEMP/xcodebuild.log"
           echo "Developer directory: $(xcode-select -p)"
           xcodebuild \
-            -project Travelog.xcodeproj \
+            -workspace Travelog.xcworkspace \
             -scheme Travelog \
             -configuration Release \
             -sdk iphoneos \

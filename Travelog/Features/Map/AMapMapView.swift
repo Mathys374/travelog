@@ -1,0 +1,305 @@
+import SwiftUI
+import UIKit
+import CoreLocation
+import MAMapKit
+
+/// Plain value types keep the SwiftUI map layer independent from MapKit.
+struct TravelMapViewport: Equatable {
+    var center: CLLocationCoordinate2D
+    var latitudeDelta: CLLocationDegrees
+    var longitudeDelta: CLLocationDegrees
+
+    static func == (lhs: TravelMapViewport, rhs: TravelMapViewport) -> Bool {
+        abs(lhs.center.latitude - rhs.center.latitude) < 0.000001
+            && abs(lhs.center.longitude - rhs.center.longitude) < 0.000001
+            && abs(lhs.latitudeDelta - rhs.latitudeDelta) < 0.000001
+            && abs(lhs.longitudeDelta - rhs.longitudeDelta) < 0.000001
+    }
+
+    static func around(
+        _ coordinates: [CLLocationCoordinate2D],
+        fallback: CLLocationCoordinate2D
+    ) -> TravelMapViewport {
+        let valid = coordinates.filter(CLLocationCoordinate2DIsValid)
+        guard let first = valid.first else {
+            return TravelMapViewport(center: fallback, latitudeDelta: 0.35, longitudeDelta: 0.35)
+        }
+        var minLat = first.latitude
+        var maxLat = first.latitude
+        var minLon = first.longitude
+        var maxLon = first.longitude
+        for coordinate in valid.dropFirst() {
+            minLat = min(minLat, coordinate.latitude)
+            maxLat = max(maxLat, coordinate.latitude)
+            minLon = min(minLon, coordinate.longitude)
+            maxLon = max(maxLon, coordinate.longitude)
+        }
+        let center = CLLocationCoordinate2D(
+            latitude: (minLat + maxLat) / 2,
+            longitude: (minLon + maxLon) / 2
+        )
+        return TravelMapViewport(
+            center: center,
+            latitudeDelta: max(0.02, (maxLat - minLat) * 1.45 + 0.02),
+            longitudeDelta: max(0.02, (maxLon - minLon) * 1.45 + 0.02)
+        )
+    }
+}
+
+struct TravelMapMarker: Identifiable {
+    let id: String
+    let coordinate: CLLocationCoordinate2D
+    let symbol: String
+    let tint: UIColor
+    let isSelected: Bool
+}
+
+struct TravelMapPolylineStyle: Identifiable {
+    let id: String
+    let coordinates: [CLLocationCoordinate2D]
+    let color: UIColor
+    let width: CGFloat
+    let isDashed: Bool
+}
+
+/// Offline fallback behind the map. It also keeps the screen readable while
+/// an empty API key or a tiles/network error prevents map rendering.
+struct TravelMapBackdrop: View {
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [tint.opacity(0.18), Color(red: 0.93, green: 0.94, blue: 0.90)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            Canvas { context, size in
+                var path = Path()
+                for index in 0..<8 {
+                    let y = size.height * CGFloat(index + 1) / 9
+                    path.move(to: CGPoint(x: 0, y: y + 16))
+                    path.addCurve(
+                        to: CGPoint(x: size.width, y: y - 8),
+                        control1: CGPoint(x: size.width * 0.30, y: y - 18),
+                        control2: CGPoint(x: size.width * 0.68, y: y + 18)
+                    )
+                }
+                context.stroke(path, with: .color(tint.opacity(0.13)), lineWidth: 1)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private final class TravelogMapAnnotation: MAPointAnnotation {
+    var marker: TravelMapMarker?
+}
+
+/// AMap is used exclusively for map rendering here. No network call happens
+/// until the map screen is on the hierarchy and the Map SDK requests tiles.
+struct AMapOverview: UIViewRepresentable {
+    var markers: [TravelMapMarker]
+    var polylines: [TravelMapPolylineStyle]
+    var viewport: TravelMapViewport
+    var mode: TravelMapDisplayMode
+    var showsUserLocation: Bool
+    var allowsInteraction: Bool
+    var onSelectMarker: (String) -> Void
+    var onMapTap: ((CLLocationCoordinate2D) -> Void)?
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> MAMapView {
+        AMapRuntime.configure()
+        let mapView = MAMapView(frame: .zero)
+        mapView.delegate = context.coordinator
+        mapView.showsCompass = true
+        mapView.showsScale = true
+        mapView.zoomEnabled = allowsInteraction
+        mapView.scrollEnabled = allowsInteraction
+        mapView.rotateEnabled = allowsInteraction
+        mapView.showsUserLocation = showsUserLocation
+        context.coordinator.onMapTap = onMapTap
+        context.coordinator.applyMode(mode, to: mapView)
+        context.coordinator.applyViewportIfNeeded(viewport, to: mapView, animated: false)
+        context.coordinator.syncAnnotations(markers, on: mapView)
+        context.coordinator.syncPolylines(polylines, on: mapView)
+        return mapView
+    }
+
+    func updateUIView(_ mapView: MAMapView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        coordinator.onMapTap = onMapTap
+        coordinator.applyMode(mode, to: mapView)
+        mapView.showsUserLocation = showsUserLocation
+        mapView.zoomEnabled = allowsInteraction
+        mapView.scrollEnabled = allowsInteraction
+        mapView.rotateEnabled = allowsInteraction
+        coordinator.syncAnnotations(markers, on: mapView)
+        coordinator.syncPolylines(polylines, on: mapView)
+        coordinator.applyViewportIfNeeded(viewport, to: mapView, animated: true)
+    }
+
+    final class Coordinator: NSObject, MAMapViewDelegate {
+        var parent: AMapOverview
+        var onMapTap: ((CLLocationCoordinate2D) -> Void)?
+        private var markerSignature = ""
+        private var polylineSignature = ""
+        private var lastViewport: TravelMapViewport?
+        private var ourAnnotations: [TravelogMapAnnotation] = []
+        private var ourOverlays: [MAPolyline] = []
+
+        init(_ parent: AMapOverview) {
+            self.parent = parent
+        }
+
+        func applyMode(_ mode: TravelMapDisplayMode, to mapView: MAMapView) {
+            switch mode {
+            case .standard:
+                mapView.mapType = .standard
+                mapView.showTraffic = false
+            case .satellite:
+                mapView.mapType = .satellite
+                mapView.showTraffic = false
+            case .traffic:
+                mapView.mapType = .standard
+                mapView.showTraffic = true
+            }
+        }
+
+        func applyViewportIfNeeded(
+            _ viewport: TravelMapViewport,
+            to mapView: MAMapView,
+            animated: Bool
+        ) {
+            if let last = lastViewport,
+               abs(last.center.latitude - viewport.center.latitude) < 0.00001,
+               abs(last.center.longitude - viewport.center.longitude) < 0.00001,
+               abs(last.latitudeDelta - viewport.latitudeDelta) < 0.00001,
+               abs(last.longitudeDelta - viewport.longitudeDelta) < 0.00001 {
+                return
+            }
+            lastViewport = viewport
+            let region = MACoordinateRegion(
+                center: CLLocationCoordinate2D(
+                    latitude: viewport.center.latitude,
+                    longitude: viewport.center.longitude
+                ),
+                span: MACoordinateSpan(
+                    latitudeDelta: viewport.latitudeDelta,
+                    longitudeDelta: viewport.longitudeDelta
+                )
+            )
+            mapView.setRegion(region, animated: animated)
+        }
+
+        func syncAnnotations(_ markers: [TravelMapMarker], on mapView: MAMapView) {
+            let signature = markers.map {
+                "\($0.id)|\($0.coordinate.latitude)|\($0.coordinate.longitude)|\($0.symbol)|\($0.isSelected)"
+            }.joined(separator: "||")
+            guard signature != markerSignature else { return }
+            markerSignature = signature
+            if !ourAnnotations.isEmpty {
+                mapView.removeAnnotations(ourAnnotations)
+                ourAnnotations.removeAll()
+            }
+            let annotations: [TravelogMapAnnotation] = markers.map { marker in
+                let annotation = TravelogMapAnnotation()
+                annotation.coordinate = marker.coordinate
+                annotation.title = marker.symbol
+                annotation.marker = marker
+                return annotation
+            }
+            ourAnnotations = annotations
+            if !annotations.isEmpty { mapView.addAnnotations(annotations) }
+        }
+
+        func syncPolylines(_ polylines: [TravelMapPolylineStyle], on mapView: MAMapView) {
+            let signature = polylines.map {
+                "\($0.id)|\($0.coordinates.count)|\($0.width)|\($0.isDashed)|\($0.color.description)|\($0.coordinates.first?.latitude ?? 0)|\($0.coordinates.last?.latitude ?? 0)"
+            }.joined(separator: "||")
+            guard signature != polylineSignature else { return }
+            polylineSignature = signature
+            if !ourOverlays.isEmpty {
+                mapView.removeOverlays(ourOverlays)
+                ourOverlays.removeAll()
+            }
+            for style in polylines where style.coordinates.count >= 2 {
+                var coordinates = style.coordinates
+                if let line = MAPolyline(coordinates: &coordinates, count: UInt(coordinates.count)) {
+                    ourOverlays.append(line)
+                }
+            }
+            if !ourOverlays.isEmpty { mapView.addOverlays(ourOverlays) }
+        }
+
+        func mapView(_ mapView: MAMapView!, viewFor annotation: MAAnnotation!) -> MAAnnotationView? {
+            guard let markerAnnotation = annotation as? TravelogMapAnnotation,
+                  let marker = markerAnnotation.marker else { return nil }
+            let identifier = "travelog.marker"
+            let view = mapView.dequeueReusableAnnotationView(withIdentifier: identifier)
+                ?? MAAnnotationView(annotation: annotation, reuseIdentifier: identifier)!
+            view.annotation = annotation
+            view.image = Self.markerImage(symbol: marker.symbol, tint: marker.tint, selected: marker.isSelected)
+            view.centerOffset = .zero
+            view.canShowCallout = false
+            return view
+        }
+
+        func mapView(_ mapView: MAMapView!, rendererFor overlay: MAOverlay!) -> MAOverlayRenderer! {
+            guard let polyline = overlay as? MAPolyline,
+                  let index = ourOverlays.firstIndex(where: { $0 === polyline }) else {
+                return nil
+            }
+            let matching = parent.polylines.filter { $0.coordinates.count >= 2 }
+            let style = index < matching.count ? matching[index] : nil
+            // AMapKit headers do not declare nullability for this initializer.
+            // Make the optional type explicit so it is safe under either import.
+            let renderer: MAPolylineRenderer? = MAPolylineRenderer(polyline: polyline)
+            renderer?.strokeColor = style?.color ?? .systemTeal
+            renderer?.lineWidth = style?.width ?? 4
+            if style?.isDashed == true { renderer?.lineDashType = kMALineDashTypeSquare }
+            return renderer
+        }
+
+        func mapView(_ mapView: MAMapView!, didSelect view: MAAnnotationView!) {
+            guard let markerAnnotation = view.annotation as? TravelogMapAnnotation,
+                  let marker = markerAnnotation.marker else { return }
+            parent.onSelectMarker(marker.id)
+            mapView.deselectAnnotation(view.annotation, animated: false)
+        }
+
+        func mapView(_ mapView: MAMapView!, didSingleTappedAt coordinate: CLLocationCoordinate2D) {
+            onMapTap?(coordinate)
+        }
+
+        private static func markerImage(symbol: String, tint: UIColor, selected: Bool) -> UIImage? {
+            let side: CGFloat = selected ? 44 : 34
+            let size = CGSize(width: side, height: side)
+            let renderer = UIGraphicsImageRenderer(size: size)
+            return renderer.image { _ in
+                let background = UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2))
+                (selected ? UIColor.systemYellow : UIColor.white).setFill()
+                background.fill()
+                tint.withAlphaComponent(selected ? 0.52 : 0.26).setStroke()
+                background.lineWidth = selected ? 3 : 1.5
+                background.stroke()
+                let configuration = UIImage.SymbolConfiguration(
+                    pointSize: selected ? 20 : 15,
+                    weight: .semibold
+                )
+                guard let glyph = UIImage(systemName: symbol, withConfiguration: configuration)?
+                    .withTintColor(tint, renderingMode: .alwaysOriginal) else { return }
+                let glyphSize = glyph.size
+                glyph.draw(in: CGRect(
+                    x: (side - glyphSize.width) / 2,
+                    y: (side - glyphSize.height) / 2,
+                    width: glyphSize.width,
+                    height: glyphSize.height
+                ))
+            }
+        }
+    }
+}

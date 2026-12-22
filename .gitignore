@@ -6,6 +6,9 @@
 dist/
 DerivedData/
 build/
+Pods/
+Podfile.lock
+Travelog.xcworkspace/
 *.xcarchive
 *.xcresult
 *.ipa

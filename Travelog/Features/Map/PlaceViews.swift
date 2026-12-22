@@ -1,14 +1,20 @@
 import SwiftUI
-import MapKit
 import CoreLocation
+import UIKit
 
 enum MapLauncher {
     @MainActor
     static func open(_ place: PlaceLocation) {
         guard place.isValidCoordinate else { return }
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: place.coordinate))
-        item.name = place.displayName
-        item.openInMaps(launchOptions: nil)
+        var components = URLComponents(string: "https://uri.amap.com/marker")
+        components?.queryItems = [
+            URLQueryItem(name: "position", value: "\(place.longitude),\(place.latitude)"),
+            URLQueryItem(name: "name", value: place.displayName),
+            URLQueryItem(name: "coordinate", value: "gaode"),
+            URLQueryItem(name: "callnative", value: "1")
+        ]
+        guard let url = components?.url else { return }
+        UIApplication.shared.open(url)
     }
 }
 
@@ -53,18 +59,28 @@ struct PlaceStaticMapView: View {
     var height: CGFloat = 138
 
     var body: some View {
-        Map(
-            initialPosition: .region(
-                MKCoordinateRegion(
-                    center: place.coordinate,
-                    span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+        AMapOverview(
+            markers: [
+                TravelMapMarker(
+                    id: "place.card",
+                    coordinate: place.coordinate,
+                    symbol: "mappin",
+                    tint: UIColor(Theme.accent),
+                    isSelected: true
                 )
-            )
-        ) {
-            Marker(place.displayName, coordinate: place.coordinate)
-                .tint(Theme.accent)
-        }
-        .mapStyle(.standard(elevation: .flat))
+            ],
+            polylines: [],
+            viewport: TravelMapViewport(
+                center: place.coordinate,
+                latitudeDelta: 0.012,
+                longitudeDelta: 0.012
+            ),
+            mode: .standard,
+            showsUserLocation: false,
+            allowsInteraction: false,
+            onSelectMarker: { _ in },
+            onMapTap: nil
+        )
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -74,30 +90,47 @@ struct PlaceStaticMapView: View {
         )
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .onAppear { AMapRuntime.configure() }
     }
 }
 
 struct PlacePreviewView: View {
     @Environment(\.dismiss) private var dismiss
     let place: PlaceLocation
+    @State private var viewport: TravelMapViewport
+
+    init(place: PlaceLocation) {
+        self.place = place
+        _viewport = State(
+            initialValue: TravelMapViewport(
+                center: place.coordinate,
+                latitudeDelta: 0.018,
+                longitudeDelta: 0.018
+            )
+        )
+    }
 
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
-                Map(
-                    initialPosition: .region(
-                        MKCoordinateRegion(
-                            center: place.coordinate,
-                            span: MKCoordinateSpan(latitudeDelta: 0.018, longitudeDelta: 0.018)
+                AMapOverview(
+                    markers: [
+                        TravelMapMarker(
+                            id: "place.preview",
+                            coordinate: place.coordinate,
+                            symbol: "mappin",
+                            tint: UIColor(Theme.accent),
+                            isSelected: true
                         )
-                    ),
-                    interactionModes: [.pan, .zoom]
-                ) {
-                    Annotation(place.displayName, coordinate: place.coordinate, anchor: .bottom) {
-                        MapPinBadge(symbol: "mappin", tint: Theme.accent, isSelected: true)
-                    }
-                }
-                .mapStyle(.standard(elevation: .flat))
+                    ],
+                    polylines: [],
+                    viewport: viewport,
+                    mode: .standard,
+                    showsUserLocation: false,
+                    allowsInteraction: true,
+                    onSelectMarker: { _ in },
+                    onMapTap: nil
+                )
                 .ignoresSafeArea(edges: .bottom)
 
                 VStack(alignment: .leading, spacing: 9) {
@@ -114,7 +147,7 @@ struct PlacePreviewView: View {
                     Button {
                         MapLauncher.open(place)
                     } label: {
-                        Label("在 Apple 地图中打开", systemImage: "map")
+                        Label("在高德地图中打开", systemImage: "map")
                     }
                     .buttonStyle(PrimaryButtonStyle())
                 }
@@ -128,6 +161,7 @@ struct PlacePreviewView: View {
                 .padding(Theme.pagePadding)
             }
             .background(Theme.background.ignoresSafeArea())
+            .onAppear { AMapRuntime.configure() }
             .navigationTitle("地图位置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -140,8 +174,8 @@ struct PlacePreviewView: View {
 }
 
 /// A read-only location card used in the journal, itinerary and reservation
-/// detail screens. It shows the pinned area first, with no network needed just
-/// to display the cached/cached-style MapKit tile view.
+/// detail screens. It shows the pinned area first through the AMap tile view;
+/// opening a place in the full map app uses AMap's URL scheme.
 struct PlaceDetailCard: View {
     let place: PlaceLocation
     var tint: Color = Theme.accent
@@ -176,7 +210,7 @@ struct PlaceDetailCard: View {
                 Button {
                     MapLauncher.open(place)
                 } label: {
-                    Label("Apple 地图", systemImage: "arrow.up.right.square")
+                    Label("高德地图", systemImage: "arrow.up.right.square")
                 }
             }
             .font(.footnote.weight(.semibold))
