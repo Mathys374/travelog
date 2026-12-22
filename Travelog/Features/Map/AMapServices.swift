@@ -49,6 +49,7 @@ final class AMapClient: NSObject, AMapSearchDelegate {
 
     private var search: AMapSearchAPI?
     private var routeWaiters: [ObjectIdentifier: CheckedContinuation<AMapRouteSearchResponse, Error>] = [:]
+    private var routeTimeouts: [ObjectIdentifier: Task<Void, Never>] = [:]
     private var poiWaiters: [ObjectIdentifier: CheckedContinuation<[PlaceLocation], Error>] = [:]
     private var geoWaiters: [ObjectIdentifier: CheckedContinuation<AMapReGeocodeSearchResponse, Error>] = [:]
 
@@ -83,10 +84,13 @@ final class AMapClient: NSObject, AMapSearchDelegate {
         let client = try readyClient()
         switch mode {
         case .driving:
-            let request = AMapDrivingRouteSearchRequest()
+            // AMapSearch 2.0 driving: `showFieldType` is required to receive
+            // extended geometry. The 1.0 `requireExtension` request can come
+            // back without a drawable polyline even though a route was found.
+            let request = AMapDrivingCalRouteSearchRequest()
             request.origin = Self.geoPoint(origin)
             request.destination = Self.geoPoint(destination)
-            request.requireExtension = true
+            request.showFieldType = .all
             let response = try await runRoute(request, client: client)
             return try Self.parse(response, mode: mode)
         case .walking:
@@ -128,8 +132,19 @@ final class AMapClient: NSObject, AMapSearchDelegate {
         client: AMapSearchAPI
     ) async throws -> AMapRouteSearchResponse {
         try await withCheckedThrowingContinuation { continuation in
-            routeWaiters[ObjectIdentifier(request)] = continuation
-            if let driving = request as? AMapDrivingRouteSearchRequest {
+            let key = ObjectIdentifier(request)
+            routeWaiters[key] = continuation
+            // A dropped delegate callback must not leave the planner loading
+            // forever. This also covers SDKs that ignore `client.timeout`.
+            let timeout = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
+                guard !Task.isCancelled else { return }
+                self?.expireRoute(key)
+            }
+            routeTimeouts[key] = timeout
+            if let driving = request as? AMapDrivingCalRouteSearchRequest {
+                client.aMapDrivingV2RouteSearch(driving)
+            } else if let driving = request as? AMapDrivingRouteSearchRequest {
                 client.aMapDrivingRouteSearch(driving)
             } else if let walking = request as? AMapWalkingRouteSearchRequest {
                 client.aMapWalkingRouteSearch(walking)
@@ -138,10 +153,19 @@ final class AMapClient: NSObject, AMapSearchDelegate {
             } else if let transit = request as? AMapTransitRouteSearchRequest {
                 client.aMapTransitRouteSearch(transit)
             } else {
-                routeWaiters.removeValue(forKey: ObjectIdentifier(request))?
-                    .resume(throwing: AMapServiceError(message: "不支持的路线类型"))
+                completeRoute(key, with: .failure(AMapServiceError(message: "不支持的路线类型")))
             }
         }
+    }
+
+    private func completeRoute(_ key: ObjectIdentifier, with result: Result<AMapRouteSearchResponse, Error>) {
+        guard let waiter = routeWaiters.removeValue(forKey: key) else { return }
+        routeTimeouts.removeValue(forKey: key)?.cancel()
+        waiter.resume(with: result)
+    }
+
+    private func expireRoute(_ key: ObjectIdentifier) {
+        completeRoute(key, with: .failure(AMapServiceError(message: "路线规划请求超时，请检查网络后重试。")))
     }
 
     // MARK: Place search and reverse geocoding
@@ -194,9 +218,26 @@ final class AMapClient: NSObject, AMapSearchDelegate {
     // MARK: AMapSearchDelegate
 
     func onRouteSearchDone(_ request: AMapRouteSearchBaseRequest!, response: AMapRouteSearchResponse!) {
-        guard let request else { return }
-        routeWaiters.removeValue(forKey: ObjectIdentifier(request))?
-            .resume(returning: response)
+        guard let response else {
+            if let request { failRoute(ObjectIdentifier(request), message: "高德路线服务没有返回结果") }
+            return
+        }
+        if let request {
+            let key = ObjectIdentifier(request)
+            if routeWaiters[key] != nil {
+                completeRoute(key, with: .success(response))
+                return
+            }
+        }
+        // Some SDK builds return a wrapper instead of the submitted request.
+        // Route requests are correlated here by the single outstanding wait.
+        if routeWaiters.count == 1, let only = routeWaiters.first {
+            completeRoute(only.key, with: .success(response))
+        }
+    }
+
+    private func failRoute(_ key: ObjectIdentifier, message: String) {
+        completeRoute(key, with: .failure(AMapServiceError(message: message)))
     }
 
     func onPOISearchDone(_ request: AMapPOISearchBaseRequest!, response: AMapPOISearchResponse!) {
@@ -216,8 +257,11 @@ final class AMapClient: NSObject, AMapSearchDelegate {
     func aMapSearchRequest(_ request: Any!, didFailWithError error: Error!) {
         let key = ObjectIdentifier(request as AnyObject)
         let failure: Error = error ?? AMapServiceError(message: "高德地图请求失败，请检查网络、Key 和应用配置")
-        if let waiter = routeWaiters.removeValue(forKey: key) {
-            waiter.resume(throwing: failure)
+        if routeWaiters[key] != nil {
+            completeRoute(key, with: .failure(failure))
+        } else if request is AMapRouteSearchBaseRequest, routeWaiters.count == 1,
+                  let only = routeWaiters.first {
+            completeRoute(only.key, with: .failure(failure))
         } else if let waiter = poiWaiters.removeValue(forKey: key) {
             waiter.resume(throwing: failure)
         } else if let waiter = geoWaiters.removeValue(forKey: key) {
@@ -236,11 +280,19 @@ final class AMapClient: NSObject, AMapSearchDelegate {
         }
         if mode == .transit {
             let transits: [AMapTransit] = route.transits ?? []
-            guard let transit = transits.first else {
+            guard !transits.isEmpty else {
                 throw AMapServiceError(message: "没有找到公共交通方案")
             }
-            let coordinates = transitCoordinates(transit)
-            guard coordinates.count >= 2 else {
+            let wholeRoute = normalized(decodePolyline(route.polyline))
+            var selected: (AMapTransit, [CLLocationCoordinate2D])?
+            for candidate in transits {
+                let coordinates = wholeRoute.count >= 2 ? wholeRoute : transitCoordinates(candidate)
+                if coordinates.count >= 2 {
+                    selected = (candidate, coordinates)
+                    break
+                }
+            }
+            guard let (transit, coordinates) = selected else {
                 throw AMapServiceError(message: "公共交通方案没有可绘制的轨迹")
             }
             var names: [String] = []
@@ -268,7 +320,16 @@ final class AMapClient: NSObject, AMapSearchDelegate {
         guard let path = paths.first else {
             throw AMapServiceError(message: "没有可用的\(mode.label)路线")
         }
-        let coordinates = pathCoordinates(path)
+        var coordinates = normalized(decodePolyline(route.polyline))
+        if coordinates.count < 2 {
+            for candidate in paths {
+                let trace = pathCoordinates(candidate)
+                if trace.count >= 2 {
+                    coordinates = trace
+                    break
+                }
+            }
+        }
         guard coordinates.count >= 2 else {
             throw AMapServiceError(message: "\(mode.label)路线没有可绘制的轨迹")
         }
@@ -285,24 +346,87 @@ final class AMapClient: NSObject, AMapSearchDelegate {
         if let steps = path.steps {
             for step in steps { coordinates.append(contentsOf: decodePolyline(step.polyline)) }
         }
-        return coordinates
+        let fromSteps = normalized(coordinates)
+        if fromSteps.count >= 2 { return fromSteps }
+        // The path-level trace is returned by AMapSearch 9.4+ when steps do
+        // not carry an extended polyline of their own.
+        return normalized(decodePolyline(path.polyline))
     }
 
     private static func transitCoordinates(_ transit: AMapTransit) -> [CLLocationCoordinate2D] {
         var coordinates: [CLLocationCoordinate2D] = []
         guard let segments = transit.segments else { return coordinates }
         for segment in segments {
-            if let walking = segment.walking, let steps = walking.steps {
-                for step in steps { coordinates.append(contentsOf: decodePolyline(step.polyline)) }
+            if let start = geoCoordinate(segment.enterLocation) { coordinates.append(start) }
+            if let walking = segment.walking {
+                if let start = geoCoordinate(walking.origin) { coordinates.append(start) }
+                if let steps = walking.steps {
+                    for step in steps { coordinates.append(contentsOf: decodePolyline(step.polyline)) }
+                }
+                if let end = geoCoordinate(walking.destination) { coordinates.append(end) }
             }
             if let lines = segment.buslines {
-                for line in lines { coordinates.append(contentsOf: decodePolyline(line.polyline)) }
+                for line in lines {
+                    let trace = decodePolyline(line.polyline)
+                    if trace.count >= 2 {
+                        coordinates.append(contentsOf: trace)
+                    } else {
+                        if let start = geoCoordinate(line.departureStop?.location) { coordinates.append(start) }
+                        if let stops = line.viaBusStops {
+                            for stop in stops {
+                                if let point = geoCoordinate(stop.location) { coordinates.append(point) }
+                            }
+                        }
+                        if let end = geoCoordinate(line.arrivalStop?.location) { coordinates.append(end) }
+                    }
+                }
             }
             if let taxi = segment.taxi {
                 coordinates.append(contentsOf: decodePolyline(taxi.polyline))
             }
+            if let railway = segment.railway {
+                // Railway sections have no `polyline`; connect their stations
+                // so an intercity train leg remains visible on the map.
+                if let stops = railway.viaStops, !stops.isEmpty {
+                    for stop in stops {
+                        if let point = geoCoordinate(stop.location) { coordinates.append(point) }
+                    }
+                } else {
+                    if let start = geoCoordinate(railway.departureStation?.location) { coordinates.append(start) }
+                    if let end = geoCoordinate(railway.arrivalStation?.location) { coordinates.append(end) }
+                }
+            }
+            if let end = geoCoordinate(segment.exitLocation) { coordinates.append(end) }
         }
-        return coordinates
+        return normalized(coordinates)
+    }
+
+    private static func geoCoordinate(_ point: AMapGeoPoint?) -> CLLocationCoordinate2D? {
+        guard let point else { return nil }
+        let coordinate = CLLocationCoordinate2D(
+            latitude: Double(point.latitude),
+            longitude: Double(point.longitude)
+        )
+        guard coordinate.latitude.isFinite, coordinate.longitude.isFinite,
+              CLLocationCoordinate2DIsValid(coordinate) else { return nil }
+        return coordinate
+    }
+
+    /// Join individually decoded step traces while removing duplicate joins.
+    private static func normalized(_ coordinates: [CLLocationCoordinate2D]) -> [CLLocationCoordinate2D] {
+        var result: [CLLocationCoordinate2D] = []
+        result.reserveCapacity(coordinates.count)
+        for coordinate in coordinates {
+            guard coordinate.latitude.isFinite, coordinate.longitude.isFinite,
+                  CLLocationCoordinate2DIsValid(coordinate) else { continue }
+            if let last = result.last,
+               abs(last.latitude - coordinate.latitude) < 0.0000001,
+               abs(last.longitude - coordinate.longitude) < 0.0000001 {
+                continue
+            }
+            result.append(coordinate)
+        }
+        return result
     }
 
     /// AMap encodes points as "longitude,latitude;longitude,latitude". Drop

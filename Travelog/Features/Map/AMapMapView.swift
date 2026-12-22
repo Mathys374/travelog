@@ -107,6 +107,9 @@ struct AMapOverview: UIViewRepresentable {
     var allowsInteraction: Bool
     var onSelectMarker: (String) -> Void
     var onMapTap: ((CLLocationCoordinate2D) -> Void)?
+    /// Fixed zoom is useful for small place previews: fitting equal latitude
+    /// and longitude spans to a wide, short card zooms out too far.
+    var focusZoomLevel: CGFloat? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -148,6 +151,9 @@ struct AMapOverview: UIViewRepresentable {
         private var markerSignature = ""
         private var polylineSignature = ""
         private var lastViewport: TravelMapViewport?
+        private var lastFocusZoomLevel: CGFloat?
+        private var viewportRevision = 0
+        private var loadedViewportRevision = -1
         private var ourAnnotations: [TravelogMapAnnotation] = []
         private var ourOverlays: [MAPolyline] = []
 
@@ -174,7 +180,14 @@ struct AMapOverview: UIViewRepresentable {
             to mapView: MAMapView,
             animated: Bool
         ) {
-            if let last = lastViewport,
+            let focusZoomLevel = parent.focusZoomLevel
+            let zoomChanged: Bool
+            if let oldZoom = lastFocusZoomLevel, let focusZoomLevel {
+                zoomChanged = abs(oldZoom - focusZoomLevel) > 0.00001
+            } else {
+                zoomChanged = (lastFocusZoomLevel != nil) != (focusZoomLevel != nil)
+            }
+            if !zoomChanged, let last = lastViewport,
                abs(last.center.latitude - viewport.center.latitude) < 0.00001,
                abs(last.center.longitude - viewport.center.longitude) < 0.00001,
                abs(last.latitudeDelta - viewport.latitudeDelta) < 0.00001,
@@ -182,17 +195,79 @@ struct AMapOverview: UIViewRepresentable {
                 return
             }
             lastViewport = viewport
+            lastFocusZoomLevel = focusZoomLevel
+            viewportRevision += 1
+            loadedViewportRevision = -1
+            let revision = viewportRevision
+            applyViewport(viewport, zoomLevel: focusZoomLevel, to: mapView, animated: animated)
+            // In makeUIView the view still has a zero frame and AMap may drop
+            // that first camera update. Reapply once layout has produced a
+            // real size, and again when the map first finishes loading.
+            reapplyViewportWhenReady(
+                viewport,
+                zoomLevel: focusZoomLevel,
+                to: mapView,
+                revision: revision,
+                attempt: 0
+            )
+        }
+
+        private func applyViewport(
+            _ viewport: TravelMapViewport,
+            zoomLevel: CGFloat?,
+            to mapView: MAMapView,
+            animated: Bool
+        ) {
+            let center = CLLocationCoordinate2D(
+                latitude: viewport.center.latitude,
+                longitude: viewport.center.longitude
+            )
+            if let zoomLevel {
+                mapView.setCenterCoordinate(center, animated: false)
+                mapView.setZoomLevel(zoomLevel, animated: false)
+                return
+            }
             let region = MACoordinateRegion(
-                center: CLLocationCoordinate2D(
-                    latitude: viewport.center.latitude,
-                    longitude: viewport.center.longitude
-                ),
+                center: center,
                 span: MACoordinateSpan(
                     latitudeDelta: viewport.latitudeDelta,
                     longitudeDelta: viewport.longitudeDelta
                 )
             )
             mapView.setRegion(region, animated: animated)
+        }
+
+        private func reapplyViewportWhenReady(
+            _ viewport: TravelMapViewport,
+            zoomLevel: CGFloat?,
+            to mapView: MAMapView,
+            revision: Int,
+            attempt: Int
+        ) {
+            guard viewportRevision == revision else { return }
+            let ready = mapView.bounds.width > 1 && mapView.bounds.height > 1
+            if ready {
+                applyViewport(viewport, zoomLevel: zoomLevel, to: mapView, animated: false)
+                return
+            }
+            guard attempt < 20 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak mapView] in
+                guard let self, let mapView, self.viewportRevision == revision else { return }
+                self.reapplyViewportWhenReady(
+                    viewport,
+                    zoomLevel: zoomLevel,
+                    to: mapView,
+                    revision: revision,
+                    attempt: attempt + 1
+                )
+            }
+        }
+
+        func mapViewDidFinishLoadingMap(_ mapView: MAMapView!) {
+            guard let mapView, mapView.bounds.width > 1, mapView.bounds.height > 1,
+                  let viewport = lastViewport, loadedViewportRevision != viewportRevision else { return }
+            loadedViewportRevision = viewportRevision
+            applyViewport(viewport, zoomLevel: lastFocusZoomLevel, to: mapView, animated: false)
         }
 
         func syncAnnotations(_ markers: [TravelMapMarker], on mapView: MAMapView) {
@@ -217,8 +292,11 @@ struct AMapOverview: UIViewRepresentable {
         }
 
         func syncPolylines(_ polylines: [TravelMapPolylineStyle], on mapView: MAMapView) {
-            let signature = polylines.map {
-                "\($0.id)|\($0.coordinates.count)|\($0.width)|\($0.isDashed)|\($0.color.description)|\($0.coordinates.first?.latitude ?? 0)|\($0.coordinates.last?.latitude ?? 0)"
+            let signature = polylines.map { style -> String in
+                let trace = style.coordinates
+                    .map { "\($0.latitude),\($0.longitude)" }
+                    .joined(separator: ";")
+                return "\(style.id)|\(style.width)|\(style.isDashed)|\(style.color.description)|\(trace)"
             }.joined(separator: "||")
             guard signature != polylineSignature else { return }
             polylineSignature = signature

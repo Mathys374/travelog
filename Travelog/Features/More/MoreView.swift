@@ -32,8 +32,8 @@ struct MoreView: View {
     }
 
     private var versionText: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.5.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "6"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.6.1"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "8"
         return "\(version)（\(build)）"
     }
 

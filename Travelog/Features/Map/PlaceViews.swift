@@ -79,7 +79,8 @@ struct PlaceStaticMapView: View {
             showsUserLocation: false,
             allowsInteraction: false,
             onSelectMarker: { _ in },
-            onMapTap: nil
+            onMapTap: nil,
+            focusZoomLevel: 15
         )
         .frame(maxWidth: .infinity)
         .frame(height: height)
@@ -129,7 +130,8 @@ struct PlacePreviewView: View {
                     showsUserLocation: false,
                     allowsInteraction: true,
                     onSelectMarker: { _ in },
-                    onMapTap: nil
+                    onMapTap: nil,
+                    focusZoomLevel: 15.2
                 )
                 .ignoresSafeArea(edges: .bottom)
 
