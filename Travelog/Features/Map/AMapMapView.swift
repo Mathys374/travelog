@@ -116,9 +116,9 @@ struct AMapOverview: UIViewRepresentable {
         mapView.delegate = context.coordinator
         mapView.showsCompass = true
         mapView.showsScale = true
-        mapView.zoomEnabled = allowsInteraction
-        mapView.scrollEnabled = allowsInteraction
-        mapView.rotateEnabled = allowsInteraction
+        mapView.isZoomEnabled = allowsInteraction
+        mapView.isScrollEnabled = allowsInteraction
+        mapView.isRotateEnabled = allowsInteraction
         mapView.showsUserLocation = showsUserLocation
         context.coordinator.onMapTap = onMapTap
         context.coordinator.applyMode(mode, to: mapView)
@@ -134,9 +134,9 @@ struct AMapOverview: UIViewRepresentable {
         coordinator.onMapTap = onMapTap
         coordinator.applyMode(mode, to: mapView)
         mapView.showsUserLocation = showsUserLocation
-        mapView.zoomEnabled = allowsInteraction
-        mapView.scrollEnabled = allowsInteraction
-        mapView.rotateEnabled = allowsInteraction
+        mapView.isZoomEnabled = allowsInteraction
+        mapView.isScrollEnabled = allowsInteraction
+        mapView.isRotateEnabled = allowsInteraction
         coordinator.syncAnnotations(markers, on: mapView)
         coordinator.syncPolylines(polylines, on: mapView)
         coordinator.applyViewportIfNeeded(viewport, to: mapView, animated: true)
@@ -159,13 +159,13 @@ struct AMapOverview: UIViewRepresentable {
             switch mode {
             case .standard:
                 mapView.mapType = .standard
-                mapView.showTraffic = false
+                mapView.isShowTraffic = false
             case .satellite:
                 mapView.mapType = .satellite
-                mapView.showTraffic = false
+                mapView.isShowTraffic = false
             case .traffic:
                 mapView.mapType = .standard
-                mapView.showTraffic = true
+                mapView.isShowTraffic = true
             }
         }
 

@@ -60,7 +60,9 @@ final class AMapClient: NSObject, AMapSearchDelegate {
             throw AMapServiceError(message: AMapRuntime.missingKeyMessage)
         }
         if let search { return search }
-        let client = AMapSearchAPI()
+        guard let client = AMapSearchAPI() else {
+            throw AMapServiceError(message: "高德搜索服务初始化失败，请检查 Key 与网络后重试。")
+        }
         client.delegate = self
         client.timeout = 20
         search = client
