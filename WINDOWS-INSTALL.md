@@ -5,105 +5,123 @@
 ```text
 你的 Windows 电脑                     GitHub 云端                        你的 iPhone
 ─────────────────                   ────────────────                   ─────────────
-推送源码到 GitHub  ──────────────▶  macOS 运行器编译 SwiftUI
-                                     生成 Travelog-unsigned.ipa
-下载 IPA  ────────────────────────  上传到 Actions Artifacts
+填好你自己的高德 Key，推送源码  ─────▶  macOS 运行器 pod install + Xcode 编译
+                                      生成 Travelog-unsigned.ipa
+下载 IPA  ─────────────────────────  上传到 Actions Artifacts
 用 Sideloadly 本机签名并安装  ──────────────────────────────────────▶  打开「旅迹」
 ```
 
-- **GitHub Actions** 用云端 macOS 和 Xcode 编译；它不接触你的 Apple ID。
+- **GitHub Actions** 用云端 macOS 和 Xcode 编译并打包；它不接触你的 Apple ID。
 - **Sideloadly** 在你的 Windows 电脑上使用你的 Apple ID 签名，再通过 USB 安装到 iPhone。免费 Apple ID 可用，但签名通常 **7 天后续签**。
-- GitHub Actions 云端构建已经成功跑通。最新 0.5.0 (6) 的 [run #10](https://github.com/Mathys374/travelog/actions/runs/50875590733)（提交 `4efc8eb`）在 macOS 运行器和 Xcode 16.4 上得到 `** BUILD SUCCEEDED **`；此前 0.4.0 (5) 的 [run #9](https://github.com/Mathys374/travelog/actions/runs/50871365099)、0.3.1 (4) 的 [run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705)、0.3.0 (3) 的 [run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102) 以及 0.2.0 (2) 的 [run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552) 也成功。本地静态检查发现不了的 Swift 类型错误曾由首次云编译定位并修复；如果后续改动导致失败，把新的构建日志发回来继续修即可。
+- **高德地图**是 0.6.0 新增的在线地图服务。源码不内置任何 Key；需要你自己申请并在本机填入一个 Swift 配置文件。0.6.0 的本次云构建状态以「注意事项 → 状态」为准。
 
-> **版本提示（0.5.0）**：旅程地图右上角可切换并记住标准 / 卫星 / 混合底图；选「全部」或「行程」且有符合条件、可连线的行程时，App 会通过 Apple 地图请求**驾车道路路线**（`MKDirections` / `.automobile`），在同一项目本地日期的有明确开始时间和有效坐标的行程点中，把按时间排序的相邻两站连成亮黄色实线，下方显示已规划段数、合计里程和预计行车时间。全天、没有具体开始时间、没有坐标、已删除或其他旅程的行程点不会连线，单点或跨日也不连线；线路沿道路几何，但**不是逐向导航**，也不会出现在「足迹地图」。请求使用 Apple 地图服务时需要网络，相邻起终点坐标会发送给 Apple；路线只在本次显示期间缓存，不写回行程或备份。无法规划的路段显示橙色虚线直线降级，其余成功路段仍保留，底部可点「重试」；失败虚线不可当道路使用。路线规划不新增权限，数据格式仍为 v3，0.4.0 的底图记忆以及 0.3.x 的提醒、通知设置、地图、弹窗和数据保护功能都保留，升级不会清空原数据。最新未签名包是 `dist\Travelog-0.5.0-unsigned.ipa`（SHA-256 `e8737d849929c12a5a9c02f2934876d3a709fbe571426e70b5c11eda54998cb7`），源码包是 `dist\Travelog-0.5.0-source.zip`。也可以从 [run #10](https://github.com/Mathys374/travelog/actions/runs/50875590733) 下载 `Travelog-unsigned-ipa` 工件；之前下载的旧 IPA 不包含这次功能。
+> **版本提示（0.6.0）**：旅程地图、足迹地图、地点搜索/选点与地址反查改用高德 iOS SDK。旅程地图右上角可切换并记住**标准 / 卫星 / 路况**底图；使用搜索、反查或定位时高德会联网处理请求。选「全部」或「行程」且有符合条件的同日行程时，App 会把有明确开始时间和有效坐标的行程点按时间排序，按所选的**驾车 / 公共交通 / 步行 / 骑行**请求高德路线并在地图上绘制实际折线轨迹。失败路段以橙色虚线直连降级、不计入成功路线段，底部可重试；路线只是预览，不是逐向导航，也没有实时到站提醒；路线只存在当前界面内存，不写回行程或备份。公共交通由高德公交路线规划组合步行、公交/地铁、出租车等分段；未配置 Key、无网络、超额、海外/无覆盖或查无路线时可能无结果。App 的旅程、记录、提醒和备份仍完全保存在本机，数据格式保持 schema v3。
 
-> 需要准备：Windows 10/11 电脑、可登录的 GitHub 账号、可正常登录的 Apple ID（免费即可）、能传数据的 USB 线、运行 iOS 17.0 或更新系统的 iPhone。以下操作只需做一次。
+> **与旧版本的区别**：0.5.0 及更早版本使用 Apple MapKit（无需 Key），**旧 IPA 不包含高德功能，也不能用来测试这次改动**。最新 0.5.0 (6) 的 [run #10](https://github.com/Mathys374/travelog/actions/runs/50875590733)（提交 `4efc8eb`）曾成功云编译；0.6.0 的构建记录、IPA 校验与下载位置见下方「状态」。
+
+## 开始前：在高德开放平台申请 iOS Key，并填入本机文件
+
+1. 打开 [高德开放平台](https://lbs.amap.com/)，注册并登录，进入**控制台 → 应用管理 → 我的应用**，新建一个应用（名称可写 Travelog），在应用下选择**添加 Key**，服务平台选 **iOS 平台**。
+2. 按控制台页面要求填写 Key 名称和 **Bundle Identifier**。与当前 Xcode 工程完全一致的是 `com.tozxy.travelog`；若你准备改用别的 Bundle ID 签名，就填那个对应的 Bundle ID，并同步修改 Xcode 的 Bundle Identifier。
+3. 创建后控制台会显示你的 Key。打开本机源码文件 **`E:\Tozxy\Travelog\Config\AMapConfiguration.swift`**，只替换 `apiKey` 这一行的空字符串：
+
+   ```swift
+   static let apiKey: String = "这里填你的高德 iOS Key"
+   ```
+
+   保存文件。源码中不要填写示例 Key，也不要把真实 Key 发给我或贴到公开仓库/截图里；如果仓库是 Public，提交真实 Key 可能被别人拿去消耗你的配额。可以只在本地填入后再推送私密仓库，或自行管理 Key 的安全。
+4. 高德会按自己的规则校验 Key、平台、Bundle ID、服务权限、网络与配额。新 Key/新账号可能需要按其控制台提示等待配置生效；本工程不能替你申请 Key，也不会包含或打印 Key。
+5. 没有填写 Key 时仍可编译并打开手账、记录、提醒和备份；进入在线地图/搜索/路线时会出现未配置或请求失败的提示，仍可手动输入地点名称保存。你可以在 App 内确认地图是否已经加载出瓦片，然后实际试搜一个地点和一条路线来验证 Key。
 
 ## 第 1 步：把工程推送到 GitHub
 
-本目录已经初始化 Git 仓库，并把源码提交到 `main` 分支；`.tools/`、`dist/` 等本机辅助内容已通过 `.gitignore` 排除，不会被推送。
+本目录已经有 Git 仓库和 `origin` 远程。`.tools/`、`dist/` 等本机辅助内容通过 `.gitignore` 排除，不会推送。**在提交前确认 `Travelog/Config/AMapConfiguration.swift` 里只有你愿意公开的内容**，不要把其他 Apple ID 密码、验证码等写进仓库。
 
-1. 登录 [GitHub](https://github.com/)，点右上角 `+` → **New repository**，新建一个**空仓库**，例如名为 `travelog`。不要勾选 Add a README、.gitignore 或 license（本地已经有了，勾选会让第一次推送产生冲突）。仓库设为 Private 或 Public 都可以。
-2. 在 Windows 打开「终端」或 PowerShell，执行下面两条命令（把 `你的GitHub用户名` 换成自己的）：
+1. 如果要新建仓库：登录 GitHub，新建一个空仓库，不要勾选 Add a README、.gitignore 或 license；然后在 PowerShell 进入 `E:\Tozxy`，设置远程并推送（将用户名换成自己的）：
 
    ```powershell
-   cd E:\Tozxy
    git remote add origin https://github.com/你的GitHub用户名/travelog.git
    git push -u origin main
    ```
 
-   第一次 `git push` 会弹出浏览器要求登录 GitHub；登录并授权即可。如果本机 Git 没装凭据管理器，也可以安装 [GitHub Desktop](https://desktop.github.com/)，用 `File → Add local repository` 选择 `E:\Tozxy`，再点 `Publish repository`。
-3. 推送成功后刷新 GitHub 仓库页面，应能看到 `Travelog/`、`Travelog.xcodeproj/`、`.github/workflows/build-unsigned-ipa.yml`、`README.md` 和本说明。**不要把 Apple ID、密码、验证码写进仓库的任何文件。** 本 App 的备份数据也不会上传。
+   本机如果已经配置了远程，直接 `git push origin main`。凭据登录只在你电脑上进行；仓库公开时任何人都能读到源码和其中可能提交的 Key，请慎重。GitHub Actions 不保存你的 Apple ID。
+2. 推送成功后刷新仓库，应能看到 `Travelog/`、`Podfile`、`Travelog.xcodeproj/`、`.github/workflows/build-unsigned-ipa.yml`、`README.md` 和本说明。
+3. 云端工作流会在 `main` 每次推送时自动运行，也会在 **Actions → Build unsigned IPA → Run workflow** 手动触发。运行期间新推送可能被 `cancel-in-progress` 取消，所以填写完 Key 后一次性推送即可。
 
-> 公开仓库使用 GitHub 托管的标准运行器通常不扣分钟数；私有仓库会消耗账户的 Actions 免费额度（macOS 运行器有计费倍率）。如果 Actions 页面提示额度或账单限制，把仓库改为 Public 或按 GitHub 提示处理。
+> 公开仓库使用 GitHub 托管的标准运行器通常不扣分钟数；私有仓库会消耗 Actions 免费额度（macOS 运行器有计费倍率）。如果 Actions 提示额度或账单限制，按 GitHub 提示处理。
 
 ## 第 2 步：运行云构建，下载未签名 IPA
 
-1. 打开仓库的 **Actions** 标签页。若提示需要启用 Actions，点启用。
-2. 左侧选择 **Build unsigned IPA** → 右侧 **Run workflow** → 分支选 `main` → 点绿色 **Run workflow**。（推送到 `main` 时也会自动触发；如果是推送自动触发的，直接点最新一次运行即可。）
-3. 等待运行结束：绿色 ✓ 表示编译和打包成功；红色 ✗ 表示某一步失败。通常需要几分钟。
-4. 成功时，在该次运行的页面底部 **Artifacts** 区域下载：
+1. 打开仓库的 **Actions** 标签页，左侧选择 **Build unsigned IPA**，查看最新运行。
+2. 工作流先运行 `pod install --verbose` 下载 `AMap3DMap-NO-IDFA 11.3.300`、`AMapSearch-NO-IDFA 9.8.1` 及其依赖，然后用 **`Travelog.xcworkspace`** 编译；不要用旧的单独 `.xcodeproj` 去构建这个版本。通常会需要几分钟，首次安装 CocoaPods 依赖可能更久。
+3. 绿色 ✓ 才代表编译、打包和上传全部成功。点击该运行页面下方 **Artifacts** 下载：
 
    | 文件 | 用途 |
    | --- | --- |
-   | `Travelog-unsigned-ipa.zip` | 解压后得到 **`Travelog-unsigned.ipa`**，这是要装到手机上的未签名安装包。 |
-   | `xcodebuild-log.zip` | Xcode 编译日志。成功时也可以不看；失败时请把这个压缩包里的 `xcodebuild.log` 发给我。 |
+   | `Travelog-unsigned-ipa.zip` | 解压后得到 **`Travelog-unsigned.ipa`**，这是要签名的未签名安装包。 |
+   | `xcodebuild-log.zip` | Xcode 编译日志；失败时把其中的 `xcodebuild.log` 发回来。 |
 
-5. **如果构建失败**：下载 `xcodebuild-log.zip` 并解压，将 `xcodebuild.log` 发给我。日志主要是 Xcode 的编译信息，不包含你的 Apple ID 或 Sideloadly 登录信息。修好源码后重新推送到 `main`，Actions 会重新构建。
-
-> 未签名的 IPA 不能直接拖进 iPhone 安装，下一步用 Windows 上的 Sideloadly 完成本机签名。GitHub 工作流不保存任何 Apple 凭据。
+4. 如果构建失败，优先确认是 `pod install` 还是 Xcode 编译阶段；下载日志并查看最后一个 `error:`（不要发送你的 Key、Apple ID 或验证码）。云端环境必须能访问 CocoaPods 与高德 SDK 的下载源，这是发行包能离线使用的必要步骤。
+5. **未签名的 IPA 不能直接拖进 iPhone 安装**，下一步使用 Windows 上的 Sideloadly 本机签名。GitHub 工作流只编译你仓库里的源码，不持有 Apple 凭据。
 
 ## 第 3 步：在 Windows 上准备 Sideloadly
 
-按 [Sideloadly 官网](https://sideloadly.io/) 当前的 Windows 说明准备（本说明编写时官网版本为 v0.80.0，支持免费和付费 Apple ID）：
+按 [Sideloadly 官网](https://sideloadly.io/) 当前的 Windows 说明准备：
 
 1. 如果电脑里装有 **Microsoft Store 版**的 iTunes 或 iCloud，先卸载它们。
-2. 安装 Apple 提供的**桌面版 iTunes**（[Apple 官方 64 位下载](https://www.apple.com/itunes/download/win64)）和官网要求安装的桌面版 iCloud。Sideloadly 官网的 **Before you install** 区域有对应的官方入口；安装后按提示重启电脑。
+2. 安装 Apple 提供的**桌面版 iTunes**（[Apple 官方 64 位下载](https://www.apple.com/itunes/download/win64)）和官网要求安装的桌面版 iCloud；装完重启。
 3. 从 [Sideloadly 官网](https://sideloadly.io/) 下载并安装 Windows 版 Sideloadly。
-4. 用能传数据的 USB 线把 iPhone 连到电脑，解锁 iPhone，在手机上点 **信任此电脑** 并输入锁屏密码。如果手机问是否允许访问照片/文件，选择允许。
+4. 用能传数据的 USB 线把 iPhone 连到电脑，解锁 iPhone，点 **信任此电脑** 并输入锁屏密码。手机询问访问照片/文件时选允许。
 
 ## 第 4 步：在你的 Apple ID 下签名并安装
 
-1. 在 Windows 上打开 **Sideloadly**，确认窗口顶部的设备已显示为你的 iPhone；若没有，拔插数据线、重新解锁并点信任，或重启 Sideloadly。
-2. 把第 2 步解压出来的 **`Travelog-unsigned.ipa`** 拖进 Sideloadly 窗口的 IPA 区域（或点 IPA 图标旁的浏览按钮选择它）。
-3. 在 **Apple account** 一栏填入**你自己的 Apple ID**，确认签名方式使用 Apple ID 签名（Sideloadly 默认方式），点击 **Start**。
-4. 按弹窗输入 Apple ID 密码，以及手机/邮箱收到的双重认证验证码。**这些信息只在本机 Sideloadly 中使用，不要发给任何人，包括我。**
-5. 等待安装完成。若 Sideloadly 或手机提示需要开发者模式：
-   - 在 iPhone 打开 **设置 → 隐私与安全性 → 开发者模式**，打开开关并按提示重启（iOS 16 及以上需要；如果刚连电脑时看不到这个入口，先发起一次安装再回来查看）。
-   - 首次打开「旅迹」若提示「未受信任的开发者」：打开 **设置 → 通用 → VPN 与设备管理**，找到对应你的 Apple ID 的 Developer App 条目，点 **信任**。
-6. 在 iPhone 主屏幕找到 **旅迹** 并打开。建议先去 **更多 → 载入示例旅程** 看效果。
+1. 在 Windows 上打开 Sideloadly，确认窗口顶部设备是你的 iPhone；若没有，拔插数据线、解锁并信任，或重启 Sideloadly。
+2. 把第 2 步解压出来的 **`Travelog-unsigned.ipa`** 拖进 Sideloadly 的 IPA 区域（或点浏览按钮选择）。
+3. 在 **Apple account** 填入**你自己的 Apple ID**，保持 Apple ID 签名方式，点 **Start**。
+4. 在弹出的窗口输入 Apple ID 密码及双重认证验证码。**这些信息只在本机 Sideloadly 中使用，不要发给任何人。**
+5. 等待安装完成。如提示需要开发者模式，前往 iPhone **设置 → 隐私与安全性 → 开发者模式**，打开并按提示重启；首次打开若提示「未受信任的开发者」，到 **设置 → 通用 → VPN 与设备管理** 信任对应开发者。
+6. 在主屏幕打开 **旅迹**。建议先到 **更多 → 载入示例旅程**，然后进入某个旅程的详情，打开「旅程地图」试一下切换底图、搜索地点和选择路线方式；再打开「通知与提醒」确认提醒功能仍可用。示例旅程的轨迹依赖在线高德服务。
 
-### 签名失败时常见原因
+### 常见失败原因
 
-- **Sideloadly 看不到 iPhone**：先确认手机解锁并已「信任此电脑」；换一根能传数据的线或换一个 USB 口；确认装的是 Apple 官方桌面版 iTunes/iCloud，而不是 Microsoft Store 版。
-- **Apple ID 登录失败**：先在 iPhone 的「设置」确认这个 Apple ID 可正常登录；密码和双重认证验证码只填在 Sideloadly 的弹窗里。
-- **提示 `HTTP 503` / `Apple's login server refused the request`**：这是 Apple 登录服务器暂时拒绝请求，不是源码或 IPA 的问题。按 Sideloadly 的提示先等待至少约 10 分钟再试，期间不要连续重试；之后再确认 Apple ID 能正常登录并重新签名。
-- **提示达到免费 App 数量上限**：免费 Apple ID 在同一设备上能同时保留的侧载 App 数量有限，删除不用的侧载 App 或等待后再试。
-- **安装后打不开、提示未受信任 / 需要开发者模式**：按上面第 5 条开启开发者模式并信任证书。
-- **还是失败**：保存 Sideloadly 的报错截图或日志（注意遮盖 Apple ID 和验证码）再发给我一起看。
+- **Sideloadly 看不到 iPhone**：确认手机解锁并已「信任此电脑」；换数据线/USB 口；确认使用的是 Apple 官方桌面版 iTunes/iCloud，不是 Microsoft Store 版。
+- **Apple ID 登录失败 / `HTTP 503` / `Apple's login server refused the request`**：这是 Apple 登录服务器或账号验证的问题，不是源码或 IPA 的问题。确认账号可以正常登录，按 Sideloadly 提示至少等待约 10 分钟再试，不要连续重试。
+- **达到免费 App 数量上限 / 未受信任 / 需要开发者模式**：按 Sideloadly 提示清理不用的侧载 App、信任证书或开启开发者模式。
+- **地图空白、搜索失败或路线失败**：先核对 `AMapConfiguration.swift` 的 Key 是否已填、是否重新下载并安装最新 IPA、Key 的 Bundle ID 是否与签名后的 App 一致、高德的配额/权限/网络状态是否正常；和本地功能无关的手账内容仍可离线使用。查看构建日志时不要把 Key 贴到聊天里。
+- **安装无法覆盖旧版**：先到 App 内 **更多 → 导出备份**（保存到「文件」App），再卸载旧 App 并安装。卸载前未导出会失去本机数据。
 
 ## 第 5 步：7 天后续签、以后更新
 
-- 免费 Apple ID 的签名通常有效 **7 天**，到期后 App 会无法打开。请设个提醒：到期前在 App 内点 **更多 → 导出备份**，保存到「文件」App，然后再次用同一个 IPA 在 Sideloadly 中签名安装（重新签名安装通常不需要重新云构建，直接复用已下载的 `Travelog-unsigned.ipa` 即可）。
-- Sideloadly 新版官网列出了自动续签守护功能，可按其设置启用；但能否自动成功取决于电脑和工具版本，**手动续签仍然可靠**。若重新签名时提示版本冲突/无法覆盖，可先导出备份再卸载重装。
-- 以后改了源码，只需推送到 GitHub `main` 分支，Actions 会自动生成新的 IPA；下载并重复第 4 步即可。版本更新若无法覆盖安装，先导出备份再卸载重装。
-- 如果以后加入了 Apple Developer Program（官方标价 99 美元/年），可改走付费证书，签名有效期通常延长到约 1 年；免费路线无需付费。
+- 免费 Apple ID 的签名通常有效 **7 天**，到期后 App 可能无法打开。到期前在 App 内 **更多 → 导出备份** 保存到「文件」App，再用同一个 IPA 在 Sideloadly 重签安装（一般不需要重新云构建）。
+- Sideloadly 官网列出自动续签功能，可按其说明设置；能否自动成功取决于电脑与工具版本，手动续签通常仍然可靠。
+- 以后改了源码，推送到 GitHub `main` 会自动生成新的 IPA；下载并重复第 4 步。备份格式保持 schema v3，导入导出兼容旧提醒与地点；升级建议先导出备份。
 
 ## 注意事项
 
-- **数据位置**：数据只存在 iPhone 上的 App 沙盒里。卸载 App、从备份恢复前不导出，都会失去本机内容；GitHub 推送的只是源码。请在重要操作前使用 App 内「更多 → 导出备份」。
-- **数据保护模式**：若 App 启动时无法安全读取、迁移或备份原数据库，会直接进入「数据保护模式」页并拒绝一切写入。此时按页面说明先释放存储空间后完全重启 App，或选择兼容的 `.json` 备份校验并确认导入；导入写入失败时不会给出成功弹窗，也不会留下半导入的数据。
-- **地图与网络**：地图使用 Apple MapKit / Core Location，不需要账号或 API Key。打开地图、搜索或反查地点名称、加载卫星或混合底图时，系统会联网向 Apple 请求地图和地点信息；只有你点「使用当前位置」时才会请求定位权限。没有网络时仍可手动输入地点文字并保存，但底图可能无法加载。0.5.0 起，旅程地图选「全部」或「行程」且有符合条件、能连线的行程时，App 通过 Apple 的 `MKDirections` 请求**驾车道路路线**，相邻行程点的起终点坐标会发送给 Apple 的路线服务；路线为道路折线，不是逐向导航，请以实时路况和道路标志为准。规划失败或部分失败会显示橙色虚线直线降级与重试；道路几何只用于本次显示，不写回行程或备份。地图相关的请求不会把旅程正文、照片或备份发给项目作者，App 没有自建后端。
-- **本地提醒**：0.3.0 起的提醒完全由 iPhone 上的本地通知安排，不上传服务器。第一次启用提醒时 App 会先解释用途，只有点按继续才会触发系统权限弹窗；拒绝后仍可使用 App 其他功能。签名的同一 App 覆盖安装通常保留权限与数据，但重新签名、换签名身份或卸载重装后，iOS 可能要求再次授权、也可能不再投递旧通知；请在「我的 → 通知与提醒」核对权限与已安排数量。系统专注模式、通知摘要及用户手动拒绝权限由 iOS 管理。
-- **工作流触发条件**：当前配置为推送到 `main` 自动运行，以及 Actions 页面手动 **Run workflow**。如果使用其他分支名，请在 Actions 里手动运行。
-- **安全**：不要把 Apple ID 密码、双重认证验证码、GitHub 令牌写进工程文件或聊天；Sideloadly 是第三方工具，请仅从 [sideloadly.io](https://sideloadly.io/) 下载，所有凭据只在你自己电脑上输入。
-- **状态**：最新 0.5.0 (6) 的 [run #10](https://github.com/Mathys374/travelog/actions/runs/50875590733)（提交 `4efc8eb`）已通过 macOS 运行器 + Xcode 16.4 云端编译，日志确认 `** BUILD SUCCEEDED **`，编译、打包、上传步骤全部成功。已解包核对 `dist\Travelog-0.5.0-unsigned.ipa`：ZIP 完整、arm64、Bundle ID `com.tozxy.travelog`、版本 `0.5.0 (6)`、最低系统 iOS 17.0，且不含内嵌描述文件或代码签名；SHA-256 `e8737d849929c12a5a9c02f2934876d3a709fbe571426e70b5c11eda54998cb7`。此前 0.4.0 (5)（[run #9](https://github.com/Mathys374/travelog/actions/runs/50871365099)）、0.3.1 (4)（[run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705)）、0.3.0 (3)（[run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102)）与 0.2.0 (2)（[run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552)）也都已通过云端编译。详细校验见仓库 [README](https://github.com/Mathys374/travelog#readme)。尚未完成的是 Windows 上的 Sideloadly 签名、真机安装和真机运行测试；本次结论来自云端编译与离线静态检查，实际道路规划效果仍需你在 iPhone 上联网实际点按确认。如果下载的是旧包，请使用本次的 `dist\Travelog-0.5.0-unsigned.ipa` 或最新运行的 Artifacts。
+- **数据位置**：旅程、记录、行程、预订、备忘、照片和提醒只存在 iPhone 的 App 沙盒。卸载 App 或恢复前不导出备份会丢失本机内容；GitHub 只是源码。重要操作前先 **更多 → 导出备份**。
+- **地图服务与隐私（0.6.0）**：地图瓦片、地点搜索、逆地理/地址反查、定位选点和四种路线规划由高德 iOS SDK（不收集 IDFA 的 `NO-IDFA` 版本）与 Core Location 提供。使用这些功能时会联网向高德发送 Key、查询词、地图瓦片请求、坐标以及必要设备/网络信息；路线规划会把符合条件的同日相邻行程点坐标发送给高德路线服务。请求还受高德服务条款、隐私政策和配额约束，**没有离线地图**。App 作者没有自建后端；除地图请求外不会把你的旅程正文、照片或备份发给高德或作者。高德 Key 在你的 App 包内，可被有包访问权限的人读取，请妥善管理。
+- **手动地点与离线**：没有网络或高德无法返回结果时，你仍可以手动输入地点名称、编辑地址并保存；地图瓦片/路线/搜索不可用不影响手账与本地备份。路线只存在当前内存，不插入备份或行程。
+- **本地提醒**：0.3.0 起的提醒通过 `UNUserNotificationCenter` 在设备本地安排；第一次启用时先显示说明，再由你点按触发系统权限弹窗；拒绝后不影响其他功能。覆盖安装通常保留权限与数据，重新签名或卸载后可能需重新授权。请在 **我的 → 通知与提醒** 核对权限与安排状态。
+- **数据保护模式**：如果启动时无法安全读取、迁移或备份旧数据，App 会进入只读保护页。按页面提示释放存储空间、重启，或选择兼容的 JSON 备份校验导入；失败不会给出成功提示，也不会留下半导入数据。
+- **安全**：不要把 Apple ID 密码、双重验证验证码、GitHub 令牌或真实高德 Key 发到聊天里。Sideloadly 是第三方工具，只从 [sideloadly.io](https://sideloadly.io/) 下载。
+- **状态**：见下方「状态」。0.6.0 (7) 已在 [run #13](https://github.com/Mathys374/travelog/actions/runs/51092783776) 云端编译、打包并上传成功；0.5.0 (6) run #10、0.4.0 (5) run #9、0.3.1 (4) run #8、0.3.0 (3) run #50862993102 与 0.2.0 (2) run #4 也都曾在云端成功编译。**这些旧 IPA 没有高德 SDK**。签名安装和填入你的 Key 后联网验收仍需你完成。
+
+### 状态
+
+**0.6.0 (7) 已通过云端编译与打包。** 构建记录：[run #13](https://github.com/Mathys374/travelog/actions/runs/51092783776)，提交 `c7ab7904d9d66028f97ad7ec9f4bf269eb939c86`，在 macOS 运行器 / Xcode 16.4 / iPhoneOS 18.5 SDK 下完成 `pod install`、无签名编译、IPA 打包和 Artifacts 上传。日志确认 `** BUILD SUCCEEDED **`；此前两次运行先后修掉了 Swift–高德接口名/可空性问题（提交 `a176544`）与 CocoaPods 资源脚本被 Xcode 脚本沙盒拦截的问题（提交 `c7ab790`）。
+
+- 本次未签名 IPA 已从 Actions Artifact `Travelog-unsigned-ipa`（39,246,554 字节的 ZIP）下载，解包保存在本机 `dist\Travelog-0.6.0-unsigned.ipa`，**IPA 文件大小 39,887,303 字节，SHA-256：`c4527b02304a212110f02a5f68f6f973f36949642bf930376368c83a2e3339b4`**。可用 PowerShell `Get-FileHash -Algorithm SHA256 .\Travelog-0.6.0-unsigned.ipa` 对照。
+- 通过 `.tools/verify_060_ipa.py` 检查 ZIP CRC；主程序为 arm64 Mach-O；Bundle ID `com.tozxy.travelog`，Bundle 名「旅迹」，版本 `0.6.0 (7)`，最低系统 iOS 17.0，设备族仅 iPhone，仅竖屏并含定位用途说明；可执行文件已链接 `MAMapView`、`AMapSearchAPI`、`AMapTransit` 等高德类，包内包含 198 个 `AMap.bundle` 资源条目；不含内嵌描述文件或代码签名。
+- **重要**：这份已下载的 0.6.0 IPA 是用源码中的空 Key 构建的。它证明高德 SDK 能通过编译、链接和打包，但不能直接用来验收高德在线功能。请按上方第 0 步把自己的 iOS Key 填入 `E:\Tozxy\Travelog\Config\AMapConfiguration.swift`，提交并重新跑工作流，再下载新生成的 artifact 用 Sideloadly 签名。不要把真实 Key 发给别人；如果仓库是公开的，请自行评估提交 Key 的暴露风险并按高德控制台规则为 Key 配置安全限制。
+- **尚未验证**：本工作区没有 Mac、真实 iPhone 或 Apple 签名环境，未进行真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest；空 Key 构建也不证明任何高德在线请求、公共交通结果或配额可用。安装有 Key 的新包后，请至少按 README 的 0.6.0 复测清单在真机联网检查底图切换、搜索/逆地理、四种出行方式的轨迹、失败重试，以及旧的有本地数据功能与备份兼容性。
+- 同次运行的 Xcode 构建日志可从 Actions 的 `xcodebuild-log` artifact 或本机 `.tools/tmp/amap-run13/log/xcodebuild.log` 查看；仅有不影响产出的警告。若重新运行失败，请以下载到的最新日志的最后一个 `error:` 为准，不要把 Key 或 Apple 凭据贴进日志/聊天。
 
 ## 官方参考
 
 - [GitHub Docs：GitHub-hosted runners](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners)
 - [GitHub Actions：手动运行工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+- [高德开放平台：创建应用与 Key](https://console.amap.com/dev/key/app)
+- [高德开放平台：iOS 地图 SDK](https://lbs.amap.com/api/ios-sdk/summary/)
 - [Sideloadly 官网（要求、下载、FAQ）](https://sideloadly.io/)
-- [Sideloadly 官方仓库说明](https://github.com/SideloadlyiOS/Sideloadly-Download)
 
 最后更新：2026-12-22

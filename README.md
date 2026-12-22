@@ -1,6 +1,6 @@
-# 旅迹 Travelog · 基础版 0.5.0
+# 旅迹 Travelog · 基础版 0.6.0
 
-一本安静、只属于你的旅行手账。原生的 iPhone SwiftUI App：把旅程、旅行记录、每日行程、预订、备忘和照片收在同一个地方，也能把想去和去过的地方放到地图上。旅程地图支持标准、卫星与混合底图；选「全部」或「行程」时，同一天有明确开始时间和有效坐标的行程点会按时间排序，用 Apple 地图的驾车道路路线连接相邻两站。
+一本安静、只属于你的旅行手账。原生的 iPhone SwiftUI App：把旅程、旅行记录、每日行程、预订、备忘和照片收在同一个地方，也能把想去和去过的地方放到地图上。0.6.0 的地图、地点搜索与路线规划改用**高德地图 iOS SDK**：旅程地图支持标准、卫星与路况底图，选「全部」或「行程」时，同一天有明确开始时间和有效坐标的行程点会按时间排序，并按所选的驾车、步行、骑行或公共交通方式生成路线轨迹。
 
 设计依据：[travelog-ios-design.md](travelog-ios-design.md)（v1.0）。
 
@@ -8,7 +8,7 @@
 >
 > 可以使用 GitHub Actions 的云端 macOS 编译 IPA，再在 Windows 上用 Sideloadly 签名安装。详细步骤见 **[WINDOWS-INSTALL.md](WINDOWS-INSTALL.md)**。有 Mac 时也可以按下方步骤用 Xcode 直装。
 >
-> 当前工作区是 Windows，没有 Xcode、iOS SDK 和真实 iPhone，因此本机完成的是源码、工程文件、工作流、资源与离线校验，**本机不能执行 `xcodebuild`、真机签名或安装**。App 面向 iOS 17.0 及以上。最新 0.5.0 (6) 的未签名 arm64 IPA 已由 GitHub Actions 的 macOS 运行器 + Xcode 16.4（iPhoneOS 18.5 SDK）编译成功：[run #10](https://github.com/Mathys374/travelog/actions/runs/50875590733)，提交 `4efc8eb`。生成的 `dist\Travelog-0.5.0-unsigned.ipa` 已解包核对版本与架构，仍需在 Windows 上用 Sideloadly 签名安装。文字、照片、备份功能仍完全在本机处理；地图相关的在线说明见下方「数据、隐私与恢复规则」。
+> 当前工作区是 Windows，没有 Xcode、iOS SDK 和真实 iPhone，因此本机完成的是源码、工程文件、工作流、资源与离线校验，**本机不能执行 `xcodebuild`、真机签名或安装**。App 面向 iOS 17.0 及以上。0.6.0 的源码已通过云端 [run #13](https://github.com/Mathys374/travelog/actions/runs/51092783776) 成功编译，并下载、解包核验了未签名 arm64 IPA（详见末尾「已做的校验」）。**该验证包以空 Key 构建，不包含你的私人 Key**；请先在 `Travelog/Config/AMapConfiguration.swift` 填入自己的高德 iOS Key，再重新云构建并安装新 IPA，地图、搜索和路线请求才能使用。历史 0.5.0 (6) 的 [run #10](https://github.com/Mathys374/travelog/actions/runs/50875590733)（提交 `4efc8eb`）同样成功，**旧包不包含高德功能**。新 IPA 仍需在 Windows 上用 Sideloadly 签名安装。文字、照片、备份功能仍完全在本机处理；地图相关的在线说明见下方「数据、隐私与恢复规则」。
 
 ## 已实现的功能
 
@@ -19,8 +19,8 @@
 | **行程** | 按天查看旅行安排；支持交通、住宿、餐饮、活动、备注等类型；可设全天或起止时间、地点（可选地图位置）、备注；同一天按时间排序。 |
 | **预订** | 航班、火车、住宿、租车、餐厅、门票等预订；记录确认号、供应商、起止时间与各自时区、地点（可选地图位置）、备注；支持有效 / 已取消；列表默认隐藏确认号，详情里可查看。 |
 | **备忘** | 待办清单和笔记；清单可逐项勾选、查看完成进度；支持置顶、归档，以及查看全部备忘。 |
-| **地图选点** | 旅程目的地、记录、行程、预订都可以关联一个可选的 Apple 地图位置：搜索地点、点按地图选点或使用当前位置；点选后可自动识别名称和地址，也可手动编辑，或随时清除。不选地图位置时，仍可只填写手写地点文字。 |
-| **旅程地图** | 在旅程详情打开该旅程的地图，把目的地、记录、行程和预订中的有效坐标聚在一起；可切换并记住标准 / 卫星 / 混合底图，按地点类型筛选，点按标记查看详情卡，再跳到对应记录或交给系统「地图」App 打开。选「全部」或「行程」时，同一天有明确开始时间和有效坐标的行程点会按开始时间由早到晚连接，并显示按 Apple 地图驾车道路规划的实际路线、合计里程与预计行车时间；切入其他地点类型时隐藏路线。 |
+| **地图选点** | 旅程目的地、记录、行程、预订都可以关联一个可选的高德地图位置：搜索地点、点按地图选点或使用当前位置；点选后可自动识别名称和地址，也可手动编辑，或随时清除。不选地图位置时，仍可只填写手写地点文字。 |
+| **旅程地图** | 在旅程详情打开该旅程的地图，把目的地、记录、行程和预订中的有效坐标聚在一起；可切换并记住标准 / 卫星 / 路况底图，按地点类型筛选，点按标记查看详情卡，再跳到对应记录或在高德地图中打开。选「全部」或「行程」时，同一天有明确开始时间和有效坐标的行程点会按开始时间由早到晚连接，并可按驾车、公共交通、步行或骑行生成高德路线轨迹、合计里程与预计时间；切入其他地点类型时隐藏路线。 |
 | **足迹** | 统计目的地、旅行天数、记录数、照片数；汇总去过的地点；按年份查看旅程档案，并打开足迹地图按年份和地点类型筛选所有旅程及未归类记录中的足迹。 |
 | **搜索** | 一个搜索框同时查旅程、记录、行程、预订和备忘，匹配目的地、标签、地点、正文、备忘条目、确认号等字段。 |
 | **未归类** | 没选旅程的记录和备忘集中在「未归类」，之后可随时归入某个旅程。 |
@@ -29,16 +29,26 @@
 | **本地提醒与通知设置** | 为行程、预订和备忘添加一次性的本地通知；支持固定日期、预订/行程开始前若干分钟、预订/行程开始日前某一当地时刻、旅程开始或结束前后若干天的指定时刻。在「我的 → 通知与提醒」查看系统权限、已安排数量和待安排原因；点通知可跳到对应内容。 |
 | **个性化与示例** | 跟随系统 / 浅色 / 深色外观、触感反馈开关；一键载入三段随今天日期生成的示例旅程；清空本机全部数据。 |
 
-整个 App **不需要账号、没有第三方依赖或自建后端**。界面为简体中文。
+App 本身**不需要账号、没有自建后端**；文字、照片、备份仍只在本机。0.6.0 的在线地图由高德地图 iOS SDK 提供，构建时通过 CocoaPods 引入 `AMap3DMap-NO-IDFA` 与 `AMapSearch-NO-IDFA`，需要你自己的高德开放平台 Key。界面为简体中文。
 
-### 0.5.0 的每日道路路线规划
+### 0.6.0 的高德地图、公共交通与轨迹生成
+
+- **先填 Key，再打包**：唯一需要填写的位置是 [Travelog/Config/AMapConfiguration.swift](Travelog/Config/AMapConfiguration.swift) 的 `static let apiKey: String = ""`。在高德开放平台 → 控制台 → 应用管理 → 我的应用 → 添加 Key，选择 iOS 平台，把 Bundle Identifier 设为 `com.tozxy.travelog`（如果你改了签名 Bundle ID，就要在高德控制台加一个对应的 Key），填好后重新云构建并安装新 IPA。不要填写示例 Key；没有 Key 时本地手账、提醒、备份照常可用，地图页会提示尚未配置。
+- **底图与地点**：旅程地图、足迹地图、地图选点与地点详情改用 `MAMapView`。可切换并记住标准、卫星和路况底图；地点搜索、逆地理编码/地址反查与定位选点由高德搜索服务提供。没有网络或请求失败时仍可手动输入地点文字保存；高德地图链接用于从地点卡跳到外部地图 App。
+- **四种出行方式**：当筛选为「全部」或「行程」，且存在同日至少两个非全天、有明确开始时间和有效坐标的行程点时，按开始时间排序。路线模式可在驾车、公共交通、步行、骑行间切换；各段向高德路线服务请求实际道路/线路几何，再在地图上绘制。公共交通会把起终点城市交给高德公交规划，并组合步行、公交/地铁、出租车等分段坐标。结果只是路线预览，不是逐向导航，也没有实时到站提醒；**没有网络、超出配额、未配置 Key、海外无覆盖或高德无方案的路段会失败**，失败段以橙色虚线直连示降级，不计入道路段数，底部可重试。路线只保留在本次界面的内存中，不写回行程、也不进入备份。
+- **隐私与联网**：打开地图、搜索、反查地址、使用当前位置或规划路线时才访问高德服务；使用这些功能会把 Key、查询词或坐标及必要设备/网络信息发送给高德（并受其服务条款、配额和隐私规则约束）。不要在地图查询里填写确认号等敏感信息。App 作者没有自建后端；地图和路线不会上传你的旅程正文、照片或备份。
+- **构建与兼容**：`Podfile` 固定高德地图 `AMap3DMap-NO-IDFA 11.3.300` 和搜索 `AMapSearch-NO-IDFA 9.8.1`，云端工作流先执行 `pod install` 再用 `Travelog.xcworkspace` 编译。旧版 Apple MapKit 提供的底图胶囊、道路规划与搜索被高德实现替代；本地数据仍为 `schemaVersion = 3`，不需要迁移或重录，原有提醒、备份和 0.5.0 手账功能保持。0.6.0 的云端验证状态与真机待测项以本文末尾「已做的校验」为准。
+
+> 以下 0.5.0–0.2.0 小节保留各版本的功能与修复记录。其中的 Apple 地图、MapKit、混合底图等是当时版本的实现，0.6.0 已改为高德地图 SDK；当前使用方式、配置和限制以本节上方的「0.6.0 的高德地图、公共交通与轨迹生成」、当前功能表以及安装指南为准。
+
+### 0.5.0 的每日道路路线规划（历史记录；已被 0.6.0 高德实现替代）
 
 - **哪些行程点会连线**：只用当前旅程未删除、非全天、有明确开始时间且有有效坐标的行程点。按项目本地日期 `localDay` 分组，组内按开始时刻从早到晚排序（同一时刻按创建时间、ID 稳定排序）；同一天至少要有两个符合条件的地点才请求路线。全天事项、没有具体开始时间、没有坐标、已删除或其他旅程的条目不会连线，单点或跨日不会连线。规则与 0.4.0 一致。
-- **按实际道路连接相邻两站**：选「全部」或「行程」且存在符合条件的行程时，App 通过系统 MapKit 的 `MKDirections` 请求 Apple 地图的**驾车道路路线**（`.automobile`），再按道路的实际折线绘制相邻行程点之间的每一段。线路不再是用直线连接各站的顺序示意；它是道路几何，但**不是逐向导航**，仍请以实时路况、道路标志和 Apple 地图为准。请求只使用当前显示的同日行程点，不把不同日期或不同旅程的点连起来；在「足迹地图」不显示这些连线。
-- **规划状态与行程摘要**：规划期间底部显示进度；全部成功后，路线为带深色描边的亮黄色实线，并显示「驾车道路规划 · 段数 · 里程 · 约 N 分钟/小时」。里程和预计行车时间取自各段 Apple 地图路线结果，只合计成功规划的道路段，不代表实时导航或通行保证。
+- **按实际道路连接相邻两站**：选「全部」或「行程」且存在符合条件的行程时，App 请求**路线几何**，再按道路的实际折线绘制相邻行程点之间的每一段。线路不再是用直线连接各站的顺序示意；它是道路几何，但**不是逐向导航**，仍请以实时路况、道路标志和地图服务为准。请求只使用当前显示的同日行程点，不把不同日期或不同旅程的点连起来；在「足迹地图」不显示这些连线。0.6.0 已把这里的 Apple MapKit 驾车路线换成高德四种方式。
+- **规划状态与行程摘要**：规划期间底部显示进度；全部成功后，路线为带深色描边的亮黄色实线，并显示高德路线耗时与规划段数、里程。里程和预计时间取自各段地图路线结果，只合计成功规划的路线段，不代表实时导航或通行保证。
 - **单段失败不会拖垮整天**：任一段无法取得道路路线（例如无网络、服务不可用、坐标无法到达或没有路线结果）时，该段用橙色虚线在两个原始端点之间作直线降级，其他成功的路段仍显示真实道路。底部会说明已规划几段、剩余多少段为降级示意，并提供「重试」；全部失败时也显示原因提示和重试按钮。降级虚线不是道路，不应导航使用。
 - **何时重新规划**：行程点坐标、顺序、所属日期或符合条件的点的集合发生变化后，旧路线会立即不再显示，并重新请求路线；切到其他地点类型时隐藏并取消正在进行的规划。在本次打开地图期间，返回相同筛选或重新显示同一条路线可复用已取得的规划结果；重新进入地图后会重新规划。筛选 `全部` 或 `行程`、以及标准 / 卫星 / 混合底图的切换与记忆都保留。
-- **联网、隐私与数据兼容**：仅在存在可连线行程且该筛选显示路线时联网；相邻行程点的起终点坐标会交给 Apple 的路线服务，需要网络并受 Apple 地图服务可用性约束，不需要账号或 API Key。路线、距离和预计时间只在本次界面内存中保存，不写回行程，也不进入备份；不会上传旅程正文、照片或备份给项目作者。数据结构仍为 schema v3，备份格式兼容，升级不会清空原数据。
+- **联网、隐私与数据兼容**：仅在存在可连线行程且该筛选显示路线时联网；相邻行程点的起终点坐标会交给地图路线服务，需要网络并受其可用性与配额约束。0.6.0 使用高德，需要配置 Key（0.5.0 曾经不需要 Key）。路线、距离和预计时间只在本次界面内存中保存，不写回行程，也不进入备份；不会上传旅程正文、照片或备份给项目作者。数据结构仍为 schema v3，备份格式兼容，升级不会清空原数据。
 
 ### 0.4.0 的地图底图与底图记忆
 
@@ -59,9 +69,9 @@
 - **修复「添加提醒」弹层立即消失**：行程、预订、备忘的编辑页和详情页把提醒编辑弹层的宿主（presenter）从 `Form`/`ScrollView` 内的 Section 提升到页面稳定根视图。修改提醒、切换启用、保存后返回或取消编辑时，不再因为内部视图重算而把正在展示的弹层一起销毁。提醒规则、通知安排和本地数据结构（仍为 v3）没有改变；升级不会清空旅程、手记、预订、备忘或已有提醒。
 - **覆盖入口**：新建或编辑行程、预订、备忘时点「添加提醒」/点已有提醒；在详情页的提醒卡点添加、编辑或切换启用。首次开启仍未决定的通知权限仍按原有流程先说明、再请求。
 
-### 0.2.0 的地图与弹窗修复
+### 0.2.0 的地图与弹窗修复（历史记录）
 
-- **关联地图**：使用 Apple 系统地图（MapKit）和 Core Location，不申请第三方地图 Key。第一次打开地图、搜索或反查地点名称、点「使用当前位置」时才使用网络或请求定位权限；定位权限只在主动点该按钮时请求，直接搜索或点地图不需要定位权限。没有网络时仍然可以手动输入地点文字并保存。
+- **关联地图（0.5.0 及更早的实现）**：当时使用 Apple 系统地图（MapKit）和 Core Location，不申请第三方地图 Key。第一次打开地图、搜索或反查地点名称、点「使用当前位置」时才使用网络或请求定位权限；定位权限只在主动点该按钮时请求，直接搜索或点地图不需要定位权限。没有网络时仍然可以手动输入地点文字并保存。0.6.0 起改用高德并需要填写 Key，详见上方。
 - **旅程地图 / 足迹地图**：见上表。地图只显示仍然有效的记录；已删除或仍在「最近删除」中的项目不会出现在地图上。设有年份筛选时，跨年旅程里的每个地点按它自己的当地日期归年，目的地按旅程开始日归年。
 - **成功弹窗按钮**：导入备份、恢复/彻底删除、清空数据等操作的结果弹窗，统一交给 `AlertCenter` 排队显示；前一个弹窗的按钮关闭后，下一个才会出现，避免同一视图连续切换弹窗导致按钮点不动。
 - **数据保护模式**：如果启动时数据库读取、旧版本迁移或恢复副本写入失败，App 不再显示正常的可写标签页，而是直接进入「数据保护模式」页。在该页中所有新增、修改、删除和照片清理都会被存储层拒绝，成功弹窗不会误报；只有「导入兼容的已校验备份」这一条恢复写入的路径。导入写入失败时会回滚内存中的合并结果和本次新写的照片，并保留原数据库。
@@ -79,19 +89,19 @@
 
 #### 需要准备
 
-- 一台 Mac，安装 **Xcode 15 或更新版本**（建议使用当前最新的正式版 Xcode；需要包含 iOS 17 或更新 SDK）。
+- 一台 Mac，安装 **Xcode 15 或更新版本**（建议使用当前最新的正式版 Xcode；需要包含 iOS 17 或更新 SDK），以及 **CocoaPods**（安装高德地图 SDK 依赖）。
 - 你的 iPhone，系统为 **iOS 17.0 或更高版本**。
 - 一个 Apple ID（免费个人团队也可以用于本机自用）。
 - USB 数据线（首次安装最稳妥），或同一局域网下的无线调试。
 
 #### 步骤
 
-1. **把整个 `Tozxy` 文件夹复制到 Mac**：至少保留 `Travelog/`、`Travelog.xcodeproj/` 和 `README.md` 在同一目录；`.tools/` 是开发辅助脚本，构建时不需要。
-2. 在 Mac 上双击 **`Travelog.xcodeproj`**，等待 Xcode 加载工程。不要只单独打开某一个 `.swift` 文件。
+1. **把整个 `Tozxy` 文件夹复制到 Mac**：至少保留 `Travelog/`、`Podfile`、`Travelog.xcodeproj/` 和 `README.md` 在同一目录；`.tools/` 是 Windows 开发辅助脚本，构建时不需要。将 `Travelog/Config/AMapConfiguration.swift` 中的 `apiKey` 填成你在高德开放平台申请、Bundle ID 为 `com.tozxy.travelog` 的 iOS Key。
+2. 在终端中进入工程目录运行 `pod install`（需要联网下载高德地图和搜索 SDK；首次会生成 `Travelog.xcworkspace`）。然后打开 **`Travelog.xcworkspace`**（不是单独的 `.xcodeproj`），等待 Xcode 加载工程。不要只单独打开某一个 `.swift` 文件。
 3. 在 Xcode 左侧 Project navigator 选择 **Travelog** 工程 → TARGETS 下的 **Travelog** → **Signing & Capabilities**：
    - 勾选 **Automatically manage signing**。
    - **Team** 选择你的个人团队（Personal Team）或已加入的开发者团队；如果没有列出 Apple ID，点 `Add Account…` 登录。
-   - 若提示 Bundle Identifier 不可用，把 **Bundle Identifier** 从 `com.tozxy.travelog` 改成你自己唯一的值，例如 `com.yourname.travelog`（无需改源码）。
+   - 若提示 Bundle Identifier 不可用，把 **Bundle Identifier** 从 `com.tozxy.travelog` 改成你自己唯一的值，例如 `com.yourname.travelog`（在 Xcode 中修改即可，无需改源码）；同时必须在高德控制台为这个新 Bundle ID 申请或绑定 iOS Key，并更新 `AMapConfiguration.swift`，否则地图请求会被拒绝。
    - 确认 **iOS Deployment Target** 为 17.0（工程里已设置）。
 4. **在 iPhone 打开开发者模式**：连接 Mac 后，在 iPhone 的 **设置 → 隐私与安全性 → 开发者模式** 打开并重启（iOS 16 及以上需要）。首次连接时在 iPhone 上点「信任此电脑」并输入锁屏密码。
 5. 在 Xcode 顶部工具栏的 **运行目标** 中选择你的实体 iPhone（不是模拟器），点击 **Run ▶**（`⌘R`）。首次构建和安装可能需要几分钟；完成后手机会自动打开「旅迹」。
@@ -112,7 +122,7 @@
 
 - **保存位置**：`Application Support/Travelog/travelog.json` 与 `Application Support/Travelog/Images/`，都在本机应用沙盒里。没有 iCloud 同步、账号或自建后端；文字、照片和备份不会上传给项目作者（地图请求见下条）。
 - **照片**：只处理你在系统照片选择器中明确选中的图片。导入时最长边压到 2560 px、转为 JPEG，并移除 EXIF 元数据；每篇记录最多 9 张。照片文件放在应用专属目录中。
-- **地图位置**：关联的地点保存为 `PlaceLocation`（名称、地址、经纬度），跟随所属记录导出到备份。地图、地点搜索、地址反查与 0.5.0 的旅程地图路线由 Apple 的 MapKit / Core Location 提供；使用这些功能时，地图瓦片、查询词、坐标或定位会按系统机制发送给 Apple，路线规划还会把符合条件行程的相邻起终点坐标交给 Apple 路线服务，具体取决于你打开地图时的筛选与是否具备可连线行程。旅程正文、照片和备份不会因此上传给项目作者。点按「Apple 地图」会把该坐标交给系统「地图」App；App 自身不包含逐向导航，也没有离线地图。
+- **地图位置**：关联的地点保存为 `PlaceLocation`（名称、地址、经纬度），跟随所属记录导出到备份。0.6.0 的地图瓦片、地点搜索、地址反查和路线/公交规划由高德地图 iOS SDK（`AMap3DMap-NO-IDFA`、`AMapSearch-NO-IDFA`、`AMapFoundation-NO-IDFA`）和 Core Location 提供；使用这些功能时，Key、查询词、地图瓦片请求、坐标或定位会发送给高德及必要设备/网络信息，并受其服务条款和配额约束。路线规划还会把符合条件行程的相邻起终点坐标交给高德路线服务。旅程正文、照片和备份不会因此上传给项目作者。点按地点卡的「高德地图」会把坐标交给外部高德 App；App 自身不包含逐向导航、实时到站提醒或离线地图。`travelog-ios-design.md` 里“无第三方 SDK / MapKit”的旧架构说明仅代表截至 0.5.0 的历史设计，以本节与 0.6.0 变更说明为准。
 - **旧数据迁移与保护**：当前数据结构版本为 `schemaVersion = 3`。首次读取旧版数据库时，会先在应用数据目录保留对应版本前缀的 `travelog.pre-v<旧版本>-<时间>.json` 恢复副本，再迁移并写回；若副本或写入失败，会进入「数据保护模式」并保留原文件且不清理照片，不会覆盖或清理无法读取、版本不支持的数据库。保护模式下不显示常规标签页，只能在启动时的「数据保护模式」页导入兼容备份（且必须先有一份已校验的原文件恢复副本才会允许覆盖）；也可以先释放存储空间，再完全关闭并重新打开 App 让它重试读取。
 - **软删除**：旅程、记录、行程、预订和备忘都支持最近删除，保留 30 天。删除整段旅程时，它下面的内容会一起隐藏；恢复旅程后一并找回。
 - **本地通知**：提醒是设备上的一次性本地通知，不是服务器推送，也不提供后台定时同步。当规则因数据修改而改变、通知权限被撤销后又恢复，App 会在下次数据刷新、设置刷新或回到前台时核对排程。iOS 的专注模式、通知摘要、声音设置以及用户手动拒绝权限由系统管理，App 不能绕过；通知实际送达还以设备开启且未完全退出 App 的相关系统行为为准。
@@ -141,30 +151,32 @@ Travelog/
     Search/                    全局搜索
     More/                      更多设置、回收站、数据保护模式页面
     Reminders/                 提醒规则编辑、详情提醒卡、通知设置与通知深链
-    Map/                       地图选点、地点详情卡、旅程地图、道路规划与足迹地图
+    Map/                       AMapServices（搜索/逆地理/四种路线）、AMapMapView（地图包装）、地图选点、地点详情卡、路线规划与旅程/足迹地图
+  Config/                      AMapConfiguration.swift（唯一填写高德 iOS Key 的位置）
   Assets.xcassets/             AppIcon（1024×1024 MRI 风格山日步道插画）与 AccentColor
   Info.plist                  不使用手写文件：由 Xcode 的 GENERATE_INFOPLIST_FILE 自动生成
 travelog-ios-design.md         设计文档
-WINDOWS-INSTALL.md             只用 Windows 的云构建、Sideloadly 签名与续签指南
+Podfile                         高德地图与高德搜索的 CocoaPods 依赖（云端或 Mac 上执行 pod install）
+WINDOWS-INSTALL.md             只用 Windows 的云构建、高德 Key 配置、Sideloadly 签名与续签指南
 .gitignore                     不把本地 .tools、dist 和 Xcode 用户状态推到 GitHub
 .tools/                        本机辅助脚本（生成工程 / 图标、语法与工程结构检查）
 ```
 
 技术要点：
 
-- SwiftUI + Foundation + PhotosUI + UIKit（颜色、图片处理、触感反馈与 `UIApplicationDelegate`）+ UserNotifications + MapKit + Core Location，无 Swift Package、CocoaPods 或其他第三方依赖，也无需地图 API Key。
-- 单一 App target，`PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog`，`MARKETING_VERSION = 0.5.0`，`CURRENT_PROJECT_VERSION = 6`，`IPHONEOS_DEPLOYMENT_TARGET = 17.0`，`TARGETED_DEVICE_FAMILY = 1`（iPhone），`SWIFT_VERSION = 5.0`，仅竖屏；Info.plist 自动生成，并带有仅在点「使用当前位置」时使用的 `NSLocationWhenInUseUsageDescription` 文案。通知权限使用系统弹窗，无需额外的 Info.plist 声明；地图路线规划无需新的权限或 Info.plist 声明。
+- SwiftUI + Foundation + PhotosUI + UIKit + UserNotifications + CoreLocation，地图/地点搜索/路线通过 CocoaPods 引入高德 iOS SDK（`AMap3DMap-NO-IDFA 11.3.300`、`AMapSearch-NO-IDFA 9.8.1` 及传递依赖 `AMapFoundation-NO-IDFA`）；没有 Swift Package，也没有自建后端。0.6.0 起需要配置 `AMapConfiguration.apiKey`，不要提交或分享真实 Key。
+- 单一 App target，`PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog`，`MARKETING_VERSION = 0.6.0`，`CURRENT_PROJECT_VERSION = 7`，`IPHONEOS_DEPLOYMENT_TARGET = 17.0`，`TARGETED_DEVICE_FAMILY = 1`（iPhone），`SWIFT_VERSION = 5.0`，仅竖屏；Info.plist 自动生成，并带有仅在点「使用当前位置」时使用的 `NSLocationWhenInUseUsageDescription` 文案。通知权限使用系统弹窗；高德 SDK 的隐私同意接口在启动地图/搜索功能时调用，地图功能需要网络与你自己的高德 Key。
 - 数据保存：`AppData`（`schemaVersion = 3`）编码成 JSON；日期与时间戳使用 ISO 8601；照片存独立文件，模型只保存 UUID。可选的 `placeLocation` 与 `reminders` 缺失时旧 JSON 仍可解码。
 - 状态管理：单个 `AppStore: ObservableObject` 通过 `.environmentObject` 注入；每次修改立即持久化，写盘失败会回到上次成功保存的快照，且仅在写入成功后才清理孤立照片。示例数据会先批量修改内存、最后一次写盘；只读保护模式会拒绝所有写入，并由 `RootView` 切换到专用的 `DataRecoveryView`。
-- 界面基于 SF Symbols 和系统字体，无外部字体或自建网络图片；地图瓦片由系统 MapKit 加载。
+- 界面基于 SF Symbols 和系统字体，无外部字体或自建网络图片；0.6.0 地图瓦片和搜索/路线结果由高德 SDK 加载。第三方 SDK 只用于地图相关功能，文字、照片、备份、提醒数据仍由 App 本机的 `AppStore` 管理。
 
 ## 已做的校验（以及没有做的）
 
 已完成的离线校验位于 `.tools/`：
 
-- `check_swift_syntax.py`：用 tree-sitter-swift 解析全部 Swift 文件，结果为 **35 个 Swift 文件、0 个语法错误 / 缺失节点**。
-- `validate_project.py`：以 UTF-8 解析 `project.pbxproj`，确认 Sources 阶段的 35 个源文件（含新增的 `TravelMapRoadPlanner.swift`）与 `Travelog/` 磁盘文件一致、Assets.xcassets 在 Resources 阶段、Debug/Release 配置齐全、最低版本 17.0、Bundle ID / 产品名 / 支持的平台正确、App 图标为 1024×1024 RGB PNG。
-- `validate_workflow.py`：校验 GitHub Actions 工作流的 YAML、触发条件、无签名编译参数、Payload → IPA 打包步骤及 Artifacts 上传配置。
+- `check_swift_syntax.py`：用 tree-sitter-swift 解析全部 Swift 文件，0.6.0 当前为 **38 个 Swift 文件、0 个语法错误 / 缺失节点**（语法检查不等于完整 Swift 类型检查）。
+- `validate_project.py`：以 UTF-8 解析 `project.pbxproj`，确认 Sources 阶段的 38 个源文件（含 `AMapMapView.swift`、`AMapServices.swift`、`AMapConfiguration.swift`）与 `Travelog/` 磁盘文件一致、Assets.xcassets 在 Resources 阶段、Debug/Release 配置齐全、最低版本 17.0、Bundle ID / 产品名 / 支持的平台正确、App 图标为 1024×1024 RGB PNG。
+- `validate_workflow.py`：校验 GitHub Actions 工作流的 YAML、触发条件、先 `pod install` 再用 `.xcworkspace` 无签名编译、Payload → IPA 打包步骤及 Artifacts 上传配置。
 - `make_app_icon.py`、`generate_xcodeproj.py`：资源与工程文件可复现生成。
 
 这些是**结构、语法和静态审查**，不是完整的 iOS 编译或真机测试。0.2.0 的 GitHub Actions 云端编译已在 Xcode 26.6 上解决 3 个 Swift 类型错误（提交 `3a7a7cb`），并在 [run #4](https://github.com/Mathys374/travelog/actions/runs/50851079552) 成功生成未签名 IPA。0.3.0 的云端构建也已完成：在 macOS 15 Intel 运行器、Xcode 16.4 / iPhoneOS 18.5 SDK 下，首次编译指出 [ReminderViews.swift](Travelog/Features/Reminders/ReminderViews.swift) 的 `Section` 标题与底部说明组合写法存在类型错误，改成 `header` / `footer` builder 后在 [run #50862993102](https://github.com/Mathys374/travelog/actions/runs/50862993102) 得到 `** BUILD SUCCEEDED **`。0.3.1 (4) 的弹层宿主修复已在 [run #8](https://github.com/Mathys374/travelog/actions/runs/50866755705)（提交 `f4a7782`）再次通过云端编译，得到 `** BUILD SUCCEEDED **`。已解包检查本次下载的未签名 IPA：ZIP 完整，Mach-O 为 arm64，Bundle ID `com.tozxy.travelog`、版本 `0.3.1 (4)`、最低系统 iOS 17.0，不含内嵌描述文件或代码签名；SHA-256 为 `e74a47ea1abba9884d9fec7119b62f9daba156a3483ae00b42cfbbe29f5d114f`。当前仍未完成：真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。建议在真机逐步验证：新建旅程 → 添加记录与照片 → 强制退出重开确认数据还在 → 导出再导入备份 → 删除并恢复；提醒部分再验证：在行程、预订、备忘的新建/编辑页和详情页添加、修改、启用/停用、保存、取消提醒后弹层正常停留与关闭 → 查看预览与设置页状态 → 授权前保存 → 授权/拒绝后的界面 → 修改开始时间后核对提醒时间 → 前台通知与点按跳转 → 重启后查看已安排数量。0.3.1 的弹层修复来自代码定位和云端编译验证；由于没有真机日志，是否完全解决实际点按闪退还以你在 iPhone 上的复测为准。
@@ -172,6 +184,12 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、Sideloadly 签名�
 0.4.0 (5) 的底图与行程示意线功能在 [run #9](https://github.com/Mathys374/travelog/actions/runs/50871365099)（提交 `d856773`）通过 macOS 15 Intel 运行器 + Xcode 16.4 云端编译，日志确认 `** BUILD SUCCEEDED **`，全部编译、打包和上传步骤成功。下载的 `dist\Travelog-0.4.0-unsigned.ipa` 已解包检查：ZIP 完整，Mach-O 为 arm64，Bundle ID `com.tozxy.travelog`、版本 `0.4.0 (5)`、最低系统 iOS 17.0，不含内嵌描述文件或代码签名；SHA-256 为 `7d7cf6a1f03b104f8d752de31d36ebf0e74082a1e38272ea00b65955530d3213`。本次编译有一条不影响产出的未使用变量提示（[ReminderEngine.swift](Travelog/Models/ReminderEngine.swift) 的 `ownerTripID`）。建议在真机新功能复测：旅程地图右上角依次切换标准 / 卫星 / 混合 → 重开与切换旅程后确认保留 → 筛选到「全部」/「行程」核对同日多点连线及顺序 → 切到预订 / 记录 / 目的地筛选确认隐藏 → 新建全天或无开始时间或单点的一天确认不连线 → 修改开始时间、坐标或删除行程点后回地图核对变化。底图瓦片是否加载仍取决于网络与 Apple 地图服务；没有真机日志，底图和示意线的实际观感需以你在 iPhone 上的测试为准。
 
 0.5.0 (6) 的每日驾车道路规划在 [run #10](https://github.com/Mathys374/travelog/actions/runs/50875590733)（提交 `4efc8eb`）通过 macOS 运行器和 Xcode 16.4 云端编译，日志确认 `** BUILD SUCCEEDED **`，全部编译、打包和上传步骤成功。下载的 `dist\Travelog-0.5.0-unsigned.ipa` 已解包核对：ZIP 完整，Mach-O 为 arm64，Bundle ID `com.tozxy.travelog`、版本 `0.5.0 (6)`、最低系统 iOS 17.0，不含内嵌描述文件或代码签名；SHA-256 为 `e8737d849929c12a5a9c02f2934876d3a709fbe571426e70b5c11eda54998cb7`。本次日志仍有不影响产出的既有 `ownerTripID` 未使用变量提示，以及系统 AppIntents 元数据跳过提示。工程中的 35 个 Swift 源文件先通过离线语法、工程结构与工作流校验，再由本次云端编译验证类型和链接。**仍未进行**真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。建议真机复测新功能：同一天安排两站以上均有开始时间且选过有效坐标的行程 → 在「全部」或「行程」筛选等待规划完成，核对路线沿实际道路走、颜色为亮黄色实线、下方有里程与预计时间 → 依次切到标准 / 卫星 / 混合底图核对路线保持 → 切到预订 / 记录 / 目的地核对路线隐藏 → 把某一站改为全天、清掉坐标、移走或删除，核对不再连线 → 调整时间或坐标核对重新规划；还可在无网络时打开地图，核对不可用路段显示橙色虚线、其他已成功路段保留并出现「重试」。路线结果来自 Apple 地图服务，实际规划质量、路况提示及是否可以到达需以真机联网结果为准，不能从构建成功推断。
+
+0.6.0 (7) 的高德地图改造在 macOS 运行器、Xcode 16.4 / iPhoneOS 18.5 SDK 下通过 [run #13](https://github.com/Mathys374/travelog/actions/runs/51092783776)（提交 `c7ab790`，[job 157766921290](https://github.com/Mathys374/travelog/actions/runs/51092783776/job/157766921290)）完成：CocoaPods 安装、无签名编译、IPA 打包、上传全部成功，日志确认 `** BUILD SUCCEEDED **`。此前 [run #11](https://github.com/Mathys374/travelog/actions/runs/51089355099) 暴露的 Swift 接口名/可空性问题由 `a176544` 修复；[run #12](https://github.com/Mathys374/travelog/actions/runs/51090283331) 已成功编译、链接，但 CocoaPods 的资源拷贝脚本被 Xcode 脚本沙盒拦截，`c7ab790` 关闭本工程用户脚本沙盒后 run #13 通过。工程 38 个 Swift 文件在三轮修复后继续通过离线语法、工程结构和工作流校验。
+
+本次已下载 `Travelog-unsigned-ipa`（39,246,554 字节的 artifact ZIP）到 `.tools/tmp/amap-run13/`，解包保存为 `dist\Travelog-0.6.0-unsigned.ipa`（39,887,303 字节），用 `.tools/verify_060_ipa.py` 核对：外层及 IPA 的 ZIP CRC 完整；单架构 arm64 Mach-O；Bundle ID `com.tozxy.travelog`、Bundle 名「旅迹」、版本 `0.6.0 (7)`、最低系统 iOS 17.0、设备族仅 iPhone、仅竖屏并含定位用途说明；可执行文件确已链接高德地图/搜索/基础库（含 `MAMapView`、`AMapSearchAPI`、`AMapTransit` 等符号），包内包含 198 个 `AMap.bundle` 资源条目；不含内嵌描述文件或 `_CodeSignature`。**IPA SHA-256：`c4527b02304a212110f02a5f68f6f973f36949642bf930376368c83a2e3339b4`**。同样保存了 run #13 的 Xcode 日志到 `.tools/tmp/amap-run13/log/xcodebuild.log`，其中仅剩不影响编译的警告（包括既有 `ownerTripID` 未使用、Swift 6 模式下的 delegate actor 提示和高德静态库调试符号映射提示）。
+
+**仍未进行**真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。高德 SDK 的真实地图瓦片、搜索/逆地理及驾车、公共交通、步行、骑行路线请求都需要你把申请到的 iOS Key 填好并重新构建后在真机联网验证；本次空 Key 构建只证明编译、链接、打包和产物结构，不代表任何在线请求或高德接口配额已经验证。建议真机按以下顺序复测：填写 Key 并重新下载安装包 → 打开示例旅程的旅程地图查看底图 → 依次切到卫星 / 路况并重开验证记忆 → 搜一个地点并选点，核对名称/地址 → 同一天设置至少两站有明确开始时间且已选有效坐标的行程 → 选「全部」或「行程」，依次验证驾车 / 公共交通 / 步行 / 骑行轨迹、里程/预计时间与重试 → 检查清理坐标、改时间或改日期后路线联动，失败时橙色虚线只作示意 → 验证足迹地图、详情地点卡与备份仍正常。**这个空 Key 的 IPA 不能直接用来验收高德在线功能，也不是已签名的安装包。**
 
 ### 给后续开发者
 
@@ -181,4 +199,4 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、Sideloadly 签名�
 
 ## 版本
 
-`0.5.0 (6)` · 旅程地图 Apple 地图驾车道路规划 · 2026-12-22
+`0.6.0 (7)` · 高德地图 · 标准 / 卫星 / 路况底图 · 四种出行方式路线轨迹 · 2026-12-22
