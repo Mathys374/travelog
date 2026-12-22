@@ -223,7 +223,7 @@ struct AMapOverview: UIViewRepresentable {
                 longitude: viewport.center.longitude
             )
             if let zoomLevel {
-                mapView.setCenterCoordinate(center, animated: false)
+                mapView.setCenter(center, animated: false)
                 mapView.setZoomLevel(zoomLevel, animated: false)
                 return
             }
