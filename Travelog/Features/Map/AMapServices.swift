@@ -170,6 +170,7 @@ struct AMapRouteResult {
     let distanceMeters: Double
     let durationSeconds: Double
     let summary: String?
+    let transitPlan: AMapTransitPlan?
 }
 
 /// Main-thread adapter for AMapSearchKit. The SDK uses Objective-C delegates;
@@ -216,13 +217,14 @@ final class AMapClient: NSObject, AMapSearchDelegate {
         let client = try readyClient()
         switch mode {
         case .driving:
-            // AMapSearch 2.0 driving: `showFieldType` is required to receive
-            // extended geometry. The 1.0 `requireExtension` request can come
-            // back without a drawable polyline even though a route was found.
-            let request = AMapDrivingCalRouteSearchRequest()
+            // The v2 driving endpoint rejects this iOS key with error 1012,
+            // while the v1 endpoint used by the other travel modes works.
+            // `requireExtension` asks the v1 service for step polylines too;
+            // `parse` still falls back to path- and route-level geometry.
+            let request = AMapDrivingRouteSearchRequest()
             request.origin = Self.geoPoint(origin)
             request.destination = Self.geoPoint(destination)
-            request.showFieldType = .all
+            request.requireExtension = true
             let response = try await runRoute(request, client: client)
             return try Self.parse(response, mode: mode)
         case .walking:
@@ -274,9 +276,7 @@ final class AMapClient: NSObject, AMapSearchDelegate {
                 self?.expireRoute(key)
             }
             routeTimeouts[key] = timeout
-            if let driving = request as? AMapDrivingCalRouteSearchRequest {
-                client.aMapDrivingV2RouteSearch(driving)
-            } else if let driving = request as? AMapDrivingRouteSearchRequest {
+            if let driving = request as? AMapDrivingRouteSearchRequest {
                 client.aMapDrivingRouteSearch(driving)
             } else if let walking = request as? AMapWalkingRouteSearchRequest {
                 client.aMapWalkingRouteSearch(walking)
@@ -416,51 +416,42 @@ final class AMapClient: NSObject, AMapSearchDelegate {
                 throw AMapServiceError(message: "没有找到公共交通方案")
             }
             let wholeRoute = normalized(decodePolyline(route.polyline))
-            var selected: (AMapTransit, [CLLocationCoordinate2D])?
+            // `route.polyline` is the aggregate trace for the whole transit
+            // response. It is not necessarily the trace of the first plan.
+            // Prefer the selected plan's own walking/bus/rail segments so the
+            // drawn line and the displayed line names describe the same plan.
+            var selected: (AMapTransit, [CLLocationCoordinate2D], AMapTransitPlan?)?
             for candidate in transits {
-                let coordinates = wholeRoute.count >= 2 ? wholeRoute : transitCoordinates(candidate)
-                if coordinates.count >= 2 {
-                    selected = (candidate, coordinates)
-                    break
+                let ownCoordinates = transitCoordinates(candidate)
+                let coordinates = ownCoordinates.count >= 2 ? ownCoordinates : wholeRoute
+                guard coordinates.count >= 2 else { continue }
+                let directions = transitPlan(candidate)
+                if selected == nil || (selected?.2 == nil && directions != nil) {
+                    selected = (candidate, coordinates, directions)
                 }
+                if directions != nil, ownCoordinates.count >= 2 { break }
             }
-            guard let (transit, coordinates) = selected else {
+            guard let (transit, coordinates, directions) = selected else {
                 throw AMapServiceError(message: "公共交通方案没有可绘制的轨迹")
             }
-            var names: [String] = []
-            if let segments = transit.segments {
-                for segment in segments {
-                    if let lines = segment.buslines {
-                        for line in lines {
-                            if let name = line.name, !name.isEmpty { names.append(name) }
-                        }
-                    }
-                }
-            }
-            let cleanNames = names.reduce(into: [String]()) { result, name in
-                if result.last != name { result.append(name) }
-            }
-            let summary = cleanNames.isEmpty ? nil : cleanNames.prefix(3).joined(separator: " → ")
             return AMapRouteResult(
                 coordinates: coordinates,
                 distanceMeters: Double(transit.distance),
                 durationSeconds: Double(transit.duration),
-                summary: summary
+                summary: directions?.headline,
+                transitPlan: directions
             )
         }
         let paths: [AMapPath] = route.paths ?? []
         guard let path = paths.first else {
             throw AMapServiceError(message: "没有可用的\(mode.label)路线")
         }
-        var coordinates = normalized(decodePolyline(route.polyline))
+        // Parse geometry from the same path whose distance and duration are
+        // shown. Older/newer SDK responses can put the trace at different
+        // levels, so try the path, its steps, then the aggregate polyline.
+        var coordinates = pathCoordinates(path)
         if coordinates.count < 2 {
-            for candidate in paths {
-                let trace = pathCoordinates(candidate)
-                if trace.count >= 2 {
-                    coordinates = trace
-                    break
-                }
-            }
+            coordinates = normalized(decodePolyline(route.polyline))
         }
         guard coordinates.count >= 2 else {
             throw AMapServiceError(message: "\(mode.label)路线没有可绘制的轨迹")
@@ -469,7 +460,8 @@ final class AMapClient: NSObject, AMapSearchDelegate {
             coordinates: coordinates,
             distanceMeters: Double(path.distance),
             durationSeconds: Double(path.duration),
-            summary: nil
+            summary: nil,
+            transitPlan: nil
         )
     }
 
@@ -497,20 +489,22 @@ final class AMapClient: NSObject, AMapSearchDelegate {
                 }
                 if let end = geoCoordinate(walking.destination) { coordinates.append(end) }
             }
-            if let lines = segment.buslines {
-                for line in lines {
-                    let trace = decodePolyline(line.polyline)
-                    if trace.count >= 2 {
-                        coordinates.append(contentsOf: trace)
-                    } else {
-                        if let start = geoCoordinate(line.departureStop?.location) { coordinates.append(start) }
-                        if let stops = line.viaBusStops {
-                            for stop in stops {
-                                if let point = geoCoordinate(stop.location) { coordinates.append(point) }
-                            }
+            if let lines = segment.buslines, let line = lines.first {
+                // A segment lists alternatives; the first one is the line
+                // AMap selected for this transit option. Drawing every
+                // alternative would combine routes the traveller cannot ride
+                // together (and would not match the displayed directions).
+                let trace = decodePolyline(line.polyline)
+                if trace.count >= 2 {
+                    coordinates.append(contentsOf: trace)
+                } else {
+                    if let start = geoCoordinate(line.departureStop?.location) { coordinates.append(start) }
+                    if let stops = line.viaBusStops {
+                        for stop in stops {
+                            if let point = geoCoordinate(stop.location) { coordinates.append(point) }
                         }
-                        if let end = geoCoordinate(line.arrivalStop?.location) { coordinates.append(end) }
                     }
+                    if let end = geoCoordinate(line.arrivalStop?.location) { coordinates.append(end) }
                 }
             }
             if let taxi = segment.taxi {
@@ -531,6 +525,138 @@ final class AMapClient: NSObject, AMapSearchDelegate {
             if let end = geoCoordinate(segment.exitLocation) { coordinates.append(end) }
         }
         return normalized(coordinates)
+    }
+
+    // MARK: Transit directions
+
+    /// Convert AMap's nested segment model into a small, ordered direction
+    /// list. A transit option has one segment per transfer: walking to a stop,
+    /// the selected bus/metro/train/taxi ride, then walking to the next one.
+    private static func transitPlan(_ transit: AMapTransit) -> AMapTransitPlan? {
+        guard let segments = transit.segments, !segments.isEmpty else { return nil }
+        var steps: [AMapTransitPlan.Step] = []
+        var nextID = 0
+
+        func append(
+            _ kind: AMapTransitPlan.Step.Kind,
+            title: String,
+            detailParts: [String],
+            durationSeconds: Double?,
+            distanceMeters: Double?
+        ) {
+            let detail = detailParts
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+            steps.append(
+                AMapTransitPlan.Step(
+                    id: nextID,
+                    kind: kind,
+                    title: title,
+                    detail: detail.isEmpty ? nil : detail,
+                    durationSeconds: positiveMetric(durationSeconds),
+                    distanceMeters: positiveMetric(distanceMeters)
+                )
+            )
+            nextID += 1
+        }
+
+        for segment in segments {
+            if let walking = segment.walking {
+                let distance = positiveMetric(Double(walking.distance))
+                let duration = positiveMetric(Double(walking.duration))
+                if distance != nil || duration != nil {
+                    let instruction = cleanText(walking.steps?.first?.instruction)
+                    append(
+                        .walking,
+                        title: "步行",
+                        detailParts: instruction.map { [$0] } ?? [],
+                        durationSeconds: Double(walking.duration),
+                        distanceMeters: Double(walking.distance)
+                    )
+                }
+            }
+
+            if let line = segment.buslines?.first {
+                let lineType = cleanText(line.type)
+                let kind: AMapTransitPlan.Step.Kind = isRapidTransit(lineType) ? .metro : .bus
+                let title = cleanText(line.name) ?? lineType ?? "公交线路"
+                var detail: [String] = []
+                if let lineType { detail.append(lineType) }
+                let from = cleanText(line.departureStop?.name)
+                let to = cleanText(line.arrivalStop?.name)
+                if from != nil || to != nil {
+                    detail.append("\(from ?? "起点") 上车 → \(to ?? "终点") 下车")
+                }
+                if line.viaNum > 0 { detail.append("途经 \(line.viaNum) 站") }
+                append(
+                    kind,
+                    title: title,
+                    detailParts: detail,
+                    durationSeconds: Double(line.duration),
+                    distanceMeters: Double(line.distance)
+                )
+            }
+
+            if let taxi = segment.taxi {
+                let from = cleanText(taxi.sname)
+                let to = cleanText(taxi.tname)
+                var detail: [String] = []
+                if from != nil || to != nil { detail.append("\(from ?? "上车点") → \(to ?? "下车点")") }
+                if let price = cleanText(taxi.price) { detail.append("预估 \(price) 元") }
+                append(
+                    .taxi,
+                    title: "出租车",
+                    detailParts: detail,
+                    durationSeconds: Double(taxi.duration),
+                    distanceMeters: Double(taxi.distance)
+                )
+            }
+
+            if let railway = segment.railway {
+                let trip = cleanText(railway.trip)
+                let name = cleanText(railway.name)
+                let title = trip ?? name ?? "火车"
+                var detail: [String] = []
+                if let type = cleanText(railway.type), type != title { detail.append(type) }
+                let from = cleanText(railway.departureStation?.name)
+                let to = cleanText(railway.arrivalStation?.name)
+                if from != nil || to != nil { detail.append("\(from ?? "出发站") → \(to ?? "到达站")") }
+                append(
+                    .railway,
+                    title: title,
+                    detailParts: detail,
+                    durationSeconds: Double(railway.time),
+                    distanceMeters: Double(railway.distance)
+                )
+            }
+        }
+
+        guard !steps.isEmpty else { return nil }
+        return AMapTransitPlan(
+            steps: steps,
+            costYuan: positiveMetric(Double(transit.cost)),
+            totalWalkingDistanceMeters: positiveMetric(Double(transit.walkingDistance)),
+            isNightService: transit.nightflag
+        )
+    }
+
+    private static func cleanText(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else { return nil }
+        return value
+    }
+
+    private static func positiveMetric(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value > 0 else { return nil }
+        return value
+    }
+
+    /// AMap reports rail modes in the bus-line result, for example 地铁 or
+    /// 轻轨. Keep those visually distinct from ordinary bus lines.
+    private static func isRapidTransit(_ type: String?) -> Bool {
+        guard let type else { return false }
+        return ["地铁", "轨道", "轻轨", "有轨", "磁浮", "磁悬浮"].contains { type.contains($0) }
     }
 
     private static func geoCoordinate(_ point: AMapGeoPoint?) -> CLLocationCoordinate2D? {

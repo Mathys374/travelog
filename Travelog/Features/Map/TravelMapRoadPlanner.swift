@@ -44,6 +44,7 @@ struct TravelMapRoadLeg: Identifiable {
     let distanceMeters: Double?
     let expectedTravelTime: TimeInterval?
     let summary: String?
+    let transitPlan: AMapTransitPlan?
 }
 
 /// All consecutive legs of the eligible daily routes. Distances and times
@@ -70,6 +71,11 @@ struct TravelMapRoadPlan {
     var errorMessages: [String] { issues.map(\.rawMessage) }
 
     var failureReason: String? { primaryIssue?.titleWithCode }
+
+    /// Structured walking / bus / metro / rail directions returned alongside
+    /// each successfully planned public-transit leg. Other travel modes do not
+    /// populate this and keep their existing summary UI.
+    var transitPlans: [AMapTransitPlan] { legs.compactMap(\.transitPlan) }
 }
 
 /// Plans only the existing daily stop pairs. Locations, ordering and the
@@ -130,7 +136,8 @@ enum TravelMapRoadPlanner {
                                 && result.distanceMeters >= 0 ? result.distanceMeters : nil,
                             expectedTravelTime: result.durationSeconds.isFinite
                                 && result.durationSeconds >= 0 ? result.durationSeconds : nil,
-                            summary: result.summary
+                            summary: result.summary,
+                            transitPlan: result.transitPlan
                         )
                     )
                 } catch {
@@ -171,7 +178,8 @@ enum TravelMapRoadPlanner {
             isRoadRoute: false,
             distanceMeters: nil,
             expectedTravelTime: nil,
-            summary: nil
+            summary: nil,
+            transitPlan: nil
         )
     }
 }

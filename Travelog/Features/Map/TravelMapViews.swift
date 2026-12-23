@@ -359,6 +359,7 @@ struct TravelMapScreen: View {
     @State private var plannedRouteSignature: String?
     @State private var roadRetryToken = 0
     @State private var showsRouteDiagnostics = false
+    @State private var showsTransitDetails = false
 
     init(
         title: String,
@@ -550,6 +551,11 @@ struct TravelMapScreen: View {
                     TravelMapRouteDiagnosticsView(plan: plan)
                 }
             }
+            .sheet(isPresented: $showsTransitDetails) {
+                if let plan = visibleRoadPlan, !plan.transitPlans.isEmpty {
+                    TravelMapTransitDetailsView(plan: plan)
+                }
+            }
         }
     }
 
@@ -732,11 +738,15 @@ struct TravelMapScreen: View {
                 .multilineTextAlignment(.center)
         } else if let plan = visibleRoadPlan {
             if plan.roadLegCount > 0, plan.fallbackLegCount == 0 {
-                Label(roadSummary(for: plan), systemImage: plan.mode.symbol)
-                    .font(.caption2.weight(.medium))
-                Text("高德地图\(plan.mode.label)路线 · 时间与距离仅供参考")
-                    .font(.caption2)
-                    .multilineTextAlignment(.center)
+                if plan.mode == .transit, !plan.transitPlans.isEmpty {
+                    transitSummaryContent(plan)
+                } else {
+                    Label(roadSummary(for: plan), systemImage: plan.mode.symbol)
+                        .font(.caption2.weight(.medium))
+                    Text("高德地图\(plan.mode.label)路线 · 时间与距离仅供参考")
+                        .font(.caption2)
+                        .multilineTextAlignment(.center)
+                }
             } else {
                 VStack(spacing: 3) {
                     Label(
@@ -770,6 +780,14 @@ struct TravelMapScreen: View {
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.primary)
+                    if plan.mode == .transit, !plan.transitPlans.isEmpty {
+                        Button("查看已规划的公交线路") {
+                            showsTransitDetails = true
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Theme.primary)
+                    }
                 }
                 .font(.caption2)
             }
@@ -782,6 +800,50 @@ struct TravelMapScreen: View {
             }
             .font(.caption2)
             .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Public transit gets a compact line-level preview in the map footer
+    /// instead of only a distance/time summary. Full stops and walking
+    /// guidance live in `TravelMapTransitDetailsView`, opened explicitly so
+    /// the map remains visible while browsing a long list of stops.
+    @ViewBuilder
+    private func transitSummaryContent(_ plan: TravelMapRoadPlan) -> some View {
+        let plans = plan.transitPlans
+        VStack(spacing: 5) {
+            Label(roadSummary(for: plan), systemImage: "bus.fill")
+                .font(.caption2.weight(.medium))
+            ForEach(Array(plans.prefix(2).indices), id: \.self) { index in
+                let transit = plans[index]
+                VStack(spacing: 2) {
+                    Text(plans.count > 1 ? "第 \(index + 1) 段 · \(transit.headline)" : transit.headline)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(transit.overviewText)
+                        .font(.caption2)
+                        .multilineTextAlignment(.center)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if plans.count > 2 {
+                Text("另有 \(plans.count - 2) 段，可在详情中查看")
+                    .font(.caption2)
+            }
+            Button {
+                showsTransitDetails = true
+            } label: {
+                Label("查看公交线路详情", systemImage: "list.bullet.rectangle")
+                    .font(.caption2.weight(.semibold))
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(Theme.primary)
+            .accessibilityHint("查看每条线路的上车站、下车站、途经站数与步行距离")
+            Text("高德地图公共交通路线 · 时间与距离仅供参考")
+                .font(.caption2)
+                .multilineTextAlignment(.center)
         }
     }
 
@@ -877,6 +939,12 @@ struct TravelMapRouteDiagnosticsView: View {
         lines.append("高德 Key：\(keySummary)")
         lines.append("出行方式：\(plan.mode.label)")
         lines.append("路线段数：\(plan.legs.count)；道路轨迹成功：\(plan.roadLegCount)；虚线降级：\(plan.fallbackLegCount)")
+        if plan.mode == .driving {
+            lines.append("驾车请求：高德 iOS 路线搜索 v1（requireExtension）")
+        }
+        if plan.mode == .transit {
+            lines.append("公共交通：\(plan.transitPlans.count) 段含结构化线路信息")
+        }
         if let issue = plan.primaryIssue {
             lines.append("问题：\(issue.titleWithCode)")
             lines.append("错误码：\(issue.code.map { String($0) } ?? "无")")
@@ -967,6 +1035,188 @@ struct TravelMapRouteDiagnosticsView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Public transit directions
+
+private extension AMapTransitPlan {
+    var costText: String? {
+        guard let costYuan else { return nil }
+        if abs(costYuan.rounded() - costYuan) < 0.05 {
+            return "¥\(Int(costYuan.rounded()))"
+        }
+        return String(format: "¥%.1f", costYuan)
+    }
+
+    var walkingText: String? {
+        guard let totalWalkingDistanceMeters else { return nil }
+        if totalWalkingDistanceMeters >= 1000 {
+            return String(format: "%.1f 公里", totalWalkingDistanceMeters / 1000)
+        }
+        return "\(Int(totalWalkingDistanceMeters.rounded())) 米"
+    }
+
+    /// One-line recap for the map footer: selected line names first, then
+    /// transfers, walking distance and the published fare when available.
+    var overviewText: String {
+        var parts = [transferSummary]
+        if let walkingText { parts.append("步行 \(walkingText)") }
+        if let costText { parts.append("约 \(costText)") }
+        if isNightService { parts.append("含夜班车") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Read-only transit itinerary returned by AMap. This view only presents the
+/// result: it has no live vehicle positions, arrival predictions or booking
+/// controls. The route geometry stays on the map behind the sheet.
+struct TravelMapTransitDetailsView: View {
+    @Environment(\.dismiss) private var dismiss
+    let plan: TravelMapRoadPlan
+
+    private var transitPlans: [AMapTransitPlan] { plan.transitPlans }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label("高德地图 · 公共交通", systemImage: "bus.fill")
+                            .font(.headline)
+                            .foregroundStyle(Theme.primary)
+                        Text("共 \(transitPlans.count) 段方案。展开每条线路，可以查看上车点、下车点和步行指引。")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .cardSurface(padding: 16)
+
+                    ForEach(Array(transitPlans.indices), id: \.self) { index in
+                        let transit = transitPlans[index]
+                        transitCard(transit, index: index)
+                    }
+
+                    Label(
+                        "路线信息由高德地图提供，仅供行程预览；不含实时到站、车辆位置或发车时刻。实际线路、站点运营、票价与换乘请以高德地图 App 或现场信息为准。",
+                        systemImage: "info.circle"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(Theme.pagePadding)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("公交线路详情")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func transitCard(_ transit: AMapTransitPlan, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                if transitPlans.count > 1 {
+                    Text("第 \(index + 1) 段方案")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
+                }
+                Text(transit.headline)
+                    .font(.headline)
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(transit.overviewText)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+
+            Divider()
+                .background(Theme.separator)
+
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(transit.steps) { step in
+                    TravelTransitStepRow(step: step)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(padding: 16)
+    }
+}
+
+private struct TravelTransitStepRow: View {
+    let step: AMapTransitPlan.Step
+
+    private var tint: Color {
+        switch step.kind {
+        case .walking: Theme.textSecondary
+        case .bus: Theme.primary
+        case .metro: Theme.accent
+        case .railway: Theme.success
+        case .taxi: Theme.warning
+        }
+    }
+
+    private var metricsText: String? {
+        var parts: [String] = []
+        if let distance = step.distanceMeters, distance >= 1 {
+            if distance >= 1000 {
+                parts.append(String(format: "%.1f 公里", distance / 1000))
+            } else {
+                parts.append("\(Int(distance.rounded())) 米")
+            }
+        }
+        if let seconds = step.durationSeconds, seconds >= 1 {
+            parts.append("约 \(durationText(seconds))")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: step.kind.symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tint)
+                .frame(width: 30, height: 30)
+                .background(tint.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(step.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = step.detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let metricsText {
+                    Text(metricsText)
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func durationText(_ seconds: TimeInterval) -> String {
+        let minutes = max(1, Int(ceil(seconds / 60)))
+        if minutes < 60 { return "\(minutes) 分钟" }
+        let hours = minutes / 60
+        let remainder = minutes % 60
+        return remainder == 0 ? "\(hours) 小时" : "\(hours) 小时 \(remainder) 分钟"
     }
 }
 
