@@ -51,7 +51,7 @@ struct TravelMapRoadLeg: Identifiable {
 struct TravelMapRoadPlan {
     let legs: [TravelMapRoadLeg]
     let mode: TravelMapTravelMode
-    let errorMessages: [String]
+    let issues: [AMapRouteFailureInfo]
 
     var roadLegCount: Int { legs.filter(\.isRoadRoute).count }
 
@@ -65,7 +65,11 @@ struct TravelMapRoadPlan {
         legs.compactMap { $0.isRoadRoute ? $0.expectedTravelTime : nil }.reduce(0, +)
     }
 
-    var failureReason: String? { errorMessages.first }
+    var primaryIssue: AMapRouteFailureInfo? { issues.first }
+
+    var errorMessages: [String] { issues.map(\.rawMessage) }
+
+    var failureReason: String? { primaryIssue?.titleWithCode }
 }
 
 /// Plans only the existing daily stop pairs. Locations, ordering and the
@@ -79,17 +83,34 @@ enum TravelMapRoadPlanner {
         mode: TravelMapTravelMode
     ) async -> TravelMapRoadPlan {
         var legs: [TravelMapRoadLeg] = []
-        var errors: [String] = []
+        var issues: [AMapRouteFailureInfo] = []
+        var blockingIssue: AMapRouteFailureInfo?
 
         for route in routes {
             guard route.coordinates.count >= 2 else { continue }
             for index in 0..<(route.coordinates.count - 1) {
                 if Task.isCancelled {
-                    return TravelMapRoadPlan(legs: legs, mode: mode, errorMessages: errors)
+                    return TravelMapRoadPlan(legs: legs, mode: mode, issues: issues)
                 }
                 let origin = route.coordinates[index]
                 let destination = route.coordinates[index + 1]
                 let legID = "\(route.id)#\(index)"
+                // Once AMap rejects the key, service permission or quota,
+                // retrying every remaining leg cannot succeed and would only
+                // send more doomed requests. Keep the same orange straight
+                // fallback for the rest of the day without calling the SDK.
+                if blockingIssue != nil {
+                    legs.append(
+                        fallbackLeg(
+                            id: legID,
+                            route: route,
+                            mode: mode,
+                            origin: origin,
+                            destination: destination
+                        )
+                    )
+                    continue
+                }
                 do {
                     let result = try await AMapClient.shared.route(
                         from: origin,
@@ -114,26 +135,43 @@ enum TravelMapRoadPlanner {
                     )
                 } catch {
                     if Task.isCancelled {
-                        return TravelMapRoadPlan(legs: legs, mode: mode, errorMessages: errors)
+                        return TravelMapRoadPlan(legs: legs, mode: mode, issues: issues)
                     }
-                    let message = error.localizedDescription
-                    if !errors.contains(message) { errors.append(message) }
+                    let issue = AMapRouteFailureInfo(error: error)
+                    if !issues.contains(issue) { issues.append(issue) }
+                    if issue.stopsRemainingRequests { blockingIssue = issue }
                     legs.append(
-                        TravelMapRoadLeg(
+                        fallbackLeg(
                             id: legID,
-                            routeID: route.id,
-                            localDay: route.localDay,
+                            route: route,
                             mode: mode,
-                            coordinates: [origin, destination],
-                            isRoadRoute: false,
-                            distanceMeters: nil,
-                            expectedTravelTime: nil,
-                            summary: nil
+                            origin: origin,
+                            destination: destination
                         )
                     )
                 }
             }
         }
-        return TravelMapRoadPlan(legs: legs, mode: mode, errorMessages: errors)
+        return TravelMapRoadPlan(legs: legs, mode: mode, issues: issues)
+    }
+
+    private static func fallbackLeg(
+        id: String,
+        route: TravelMapRoute,
+        mode: TravelMapTravelMode,
+        origin: CLLocationCoordinate2D,
+        destination: CLLocationCoordinate2D
+    ) -> TravelMapRoadLeg {
+        TravelMapRoadLeg(
+            id: id,
+            routeID: route.id,
+            localDay: route.localDay,
+            mode: mode,
+            coordinates: [origin, destination],
+            isRoadRoute: false,
+            distanceMeters: nil,
+            expectedTravelTime: nil,
+            summary: nil
+        )
     }
 }

@@ -358,6 +358,7 @@ struct TravelMapScreen: View {
     @State private var roadPlan: TravelMapRoadPlan?
     @State private var plannedRouteSignature: String?
     @State private var roadRetryToken = 0
+    @State private var showsRouteDiagnostics = false
 
     init(
         title: String,
@@ -543,6 +544,11 @@ struct TravelMapScreen: View {
             }
             .task(id: roadTaskKey) {
                 await loadRoadPlanIfNeeded()
+            }
+            .sheet(isPresented: $showsRouteDiagnostics) {
+                if let plan = visibleRoadPlan {
+                    TravelMapRouteDiagnosticsView(plan: plan)
+                }
             }
         }
     }
@@ -742,16 +748,28 @@ struct TravelMapScreen: View {
                     .multilineTextAlignment(.center)
                     if let reason = plan.failureReason {
                         Text(reason)
-                            .font(.caption2)
+                            .font(.caption2.weight(.medium))
                             .multilineTextAlignment(.center)
                             .lineLimit(3)
                     }
-                    Button("重试") {
-                        retryRoadPlanning()
+                    if let issue = plan.primaryIssue {
+                        Text(issue.guidance)
+                            .font(.caption2)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(4)
+                    }
+                    HStack(spacing: 18) {
+                        Button("查看诊断") {
+                            showsRouteDiagnostics = true
+                        }
+                        .accessibilityLabel("查看路线诊断信息")
+                        Button("重试") {
+                            retryRoadPlanning()
+                        }
+                        .accessibilityLabel("重新规划路线")
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.primary)
-                    .accessibilityLabel("重新规划路线")
                 }
                 .font(.caption2)
             }
@@ -822,6 +840,133 @@ struct TravelMapScreen: View {
         guard visiblePoints.contains(where: { $0.id == id }) else { return }
         selectedPointID = id
         Haptics.selection()
+    }
+}
+
+// MARK: - Route diagnostics
+
+/// Read-only context for a failed route request. It deliberately shows only
+/// the last four characters of the key: enough to correlate the embedded value
+/// with the console entry without exposing the complete key in a screenshot.
+struct TravelMapRouteDiagnosticsView: View {
+    @Environment(\.dismiss) private var dismiss
+    let plan: TravelMapRoadPlan
+    @State private var didCopy = false
+
+    private var bundleID: String {
+        Bundle.main.bundleIdentifier ?? "未知"
+    }
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "未知"
+        let build = info?["CFBundleVersion"] as? String ?? "未知"
+        return "\(version) (\(build))"
+    }
+
+    private var keySummary: String {
+        let key = AMapConfiguration.trimmedKey
+        guard !key.isEmpty else { return "未配置" }
+        return "已注入 · \(key.count) 位 · 末四位 \(String(key.suffix(4)))"
+    }
+
+    private var reportText: String {
+        var lines = ["旅迹 Travelog · 高德路线诊断"]
+        lines.append("App 版本：\(appVersion)")
+        lines.append("Bundle ID：\(bundleID)")
+        lines.append("高德 Key：\(keySummary)")
+        lines.append("出行方式：\(plan.mode.label)")
+        lines.append("路线段数：\(plan.legs.count)；道路轨迹成功：\(plan.roadLegCount)；虚线降级：\(plan.fallbackLegCount)")
+        if let issue = plan.primaryIssue {
+            lines.append("问题：\(issue.titleWithCode)")
+            lines.append("错误码：\(issue.code.map { String($0) } ?? "无")")
+            lines.append("SDK 原始信息：\(issue.rawMessage)")
+            lines.append("处理建议：\(issue.guidance)")
+        } else {
+            lines.append("问题：高德路线没有返回可用结果")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let issue = plan.primaryIssue {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(issue.titleWithCode, systemImage: "exclamationmark.triangle.fill")
+                                .font(.headline)
+                                .foregroundStyle(Theme.warning)
+                            Text(issue.guidance)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .cardSurface(padding: 16)
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("诊断信息")
+                            .font(.headline)
+                            .foregroundStyle(Theme.textPrimary)
+                        diagnosticRow("路线方式", plan.mode.label)
+                        diagnosticRow(
+                            "本段结果",
+                            "\(plan.roadLegCount)/\(plan.legs.count) 段道路轨迹成功，\(plan.fallbackLegCount) 段虚线降级"
+                        )
+                        diagnosticRow("App 版本", appVersion)
+                        diagnosticRow("Bundle ID", bundleID)
+                        diagnosticRow("高德 Key", keySummary)
+                        diagnosticRow("错误代码", plan.primaryIssue?.code.map { String($0) } ?? "无")
+                        diagnosticRow("SDK 原始信息", plan.primaryIssue?.rawMessage ?? "无")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .cardSurface(padding: 16)
+
+                    Text("以上错误信息由本机安装包与高德 SDK 返回。诊断信息不包含完整 Key；复制后可以发送给开发者协助排查。")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button {
+                        UIPasteboard.general.string = reportText
+                        didCopy = true
+                        Haptics.success()
+                    } label: {
+                        Label(didCopy ? "已复制，可粘贴发送" : "复制诊断信息", systemImage: didCopy ? "checkmark.circle.fill" : "doc.on.doc")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.primary)
+                    .accessibilityHint("复制错误码、Bundle ID、版本号和 Key 末四位")
+                }
+                .padding(Theme.pagePadding)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("路线诊断")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func diagnosticRow(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.textSecondary)
+            Text(value)
+                .font(.footnote)
+                .foregroundStyle(Theme.textPrimary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

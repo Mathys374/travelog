@@ -33,6 +33,138 @@ struct AMapServiceError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// A presentation-friendly explanation for an AMapSearch route failure.
+/// The SDK reports its own NSError; this keeps both the original message and
+/// the numeric code so the UI can point to the actual account/key setting
+/// instead of showing an opaque SDK string on its own.
+struct AMapRouteFailureInfo: Equatable {
+    let code: Int?
+    let rawMessage: String
+    let title: String
+    let guidance: String
+    let isAuthenticationFailure: Bool
+    let stopsRemainingRequests: Bool
+
+    init(error: Error) {
+        let nsError = error as NSError
+        let numeric = Int(nsError.code)
+        // Route calls in this client only throw AMapSearch NSErrors or our
+        // own localized errors. Our errors bridge with a small Cocoa code,
+        // whereas AMapSearch error codes live in the 1000...4001 range.
+        let amapCode = (1000...4001).contains(numeric) ? numeric : nil
+        let raw = nsError.localizedDescription
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawMessage = raw.isEmpty ? "高德路线请求失败，未返回详细原因" : raw
+        let bundleID = Bundle.main.bundleIdentifier ?? "未知"
+        var title = rawMessage
+        var guidance = "点按「重试」；如果仍然失败，可查看诊断信息，并检查网络、高德 Key 配置和服务配额。"
+        var isAuthenticationFailure = false
+        var stopsRemainingRequests = false
+
+        switch amapCode {
+        case 1001:
+            title = "高德路线服务签名校验失败"
+            guidance = "请在高德控制台确认 iOS Key 与当前 Bundle ID（\(bundleID)）的绑定配置，然后重新打开 App。"
+            isAuthenticationFailure = true
+            stopsRemainingRequests = true
+        case 1002:
+            title = "高德 Key 无效或已过期"
+            guidance = "请在高德控制台确认这个 iOS Key 仍然有效；如果更换了 Key，需要更新仓库 Secret 后重新构建。"
+            isAuthenticationFailure = true
+            stopsRemainingRequests = true
+        case 1003:
+            title = "当前高德 Key 没有路线规划权限"
+            guidance = "请在高德控制台检查该 iOS Key 的搜索与路线规划服务权限、配额。"
+            isAuthenticationFailure = true
+            stopsRemainingRequests = true
+        case 1004:
+            title = "高德路线今日配额已用完"
+            guidance = "请在高德控制台查看用量与配额，等待配额恢复后再试。"
+            stopsRemainingRequests = true
+        case 1005:
+            title = "路线请求过于频繁"
+            guidance = "请稍等片刻后点按「重试」。"
+            stopsRemainingRequests = true
+        case 1006:
+            title = "高德 Key 的请求地址校验未通过"
+            guidance = "请在高德控制台检查该 iOS Key 的绑定与安全设置。"
+            isAuthenticationFailure = true
+            stopsRemainingRequests = true
+        case 1007:
+            title = "高德 Key 的域名校验未通过"
+            guidance = "请在高德控制台检查该 iOS Key 的绑定与安全设置。"
+            isAuthenticationFailure = true
+            stopsRemainingRequests = true
+        case 1008:
+            title = "高德 Key 鉴权未通过"
+            guidance = "请在高德控制台确认这个 Key 为 iOS 平台，并把 Bundle ID 绑定为 \(bundleID)；重签名时也不要修改 Bundle ID。改绑后重新打开 App 再试。"
+            isAuthenticationFailure = true
+            stopsRemainingRequests = true
+        case 1009:
+            title = "高德 Key 与当前平台不匹配"
+            guidance = "请在高德控制台为 iOS 平台创建或选择正确的 Key，而不是 Web 服务或 Android Key。"
+            isAuthenticationFailure = true
+            stopsRemainingRequests = true
+        case 1010:
+            title = "高德 Key 的请求频率已超限"
+            guidance = "请稍后再试，或在高德控制台查看用量限制。"
+            stopsRemainingRequests = true
+        case 1011:
+            title = "当前高德 Key 不支持 HTTPS 请求"
+            guidance = "请在高德控制台检查该 iOS Key 的配置。"
+            stopsRemainingRequests = true
+        case 1012:
+            title = "高德 Key 的权限不足"
+            guidance = "请在高德控制台检查该 iOS Key 的路线规划服务和配额是否可用。"
+            isAuthenticationFailure = true
+            stopsRemainingRequests = true
+        case 1013:
+            title = "高德 Key 已被删除或回收"
+            guidance = "请在高德控制台创建有效的 iOS Key，并更新仓库 Secret 后重新构建。"
+            isAuthenticationFailure = true
+            stopsRemainingRequests = true
+        case 1102, 1103, 1802:
+            title = "高德路线请求超时"
+            guidance = "请检查网络连接后点按「重试」。"
+        case 1804, 1805, 1806:
+            title = "无法连接高德路线服务"
+            guidance = "请检查网络连接后点按「重试」。"
+        case 1100, 1101, 1203, 1800, 1801:
+            title = "高德路线服务暂时不可用"
+            guidance = "请稍后点按「重试」；如果持续出现，请查看诊断信息。"
+        case 1200, 1201, 1202:
+            title = "路线请求参数无效"
+            guidance = "请检查行程点的坐标和出行方式后重试。"
+        case 3000:
+            title = "路线起点或终点不在高德路线服务范围内"
+            guidance = "请检查行程点的地图位置；境外或超出高德路线覆盖范围的地点暂不支持。"
+        case 3001:
+            title = "起点或终点附近没有可用道路"
+            guidance = "请检查并调整行程点的地图位置，然后重试。"
+        case 3002:
+            title = "高德未能算出可行路线"
+            guidance = "请尝试切换出行方式，或调整行程点的位置和先后顺序后重试。"
+        case 3003:
+            title = "起点与终点距离过长"
+            guidance = "请分段规划，或尝试其他出行方式。"
+        default:
+            break
+        }
+
+        self.code = amapCode
+        self.rawMessage = rawMessage
+        self.title = title
+        self.guidance = guidance
+        self.isAuthenticationFailure = isAuthenticationFailure
+        self.stopsRemainingRequests = stopsRemainingRequests
+    }
+
+    var titleWithCode: String {
+        guard let code else { return title }
+        return "\(title)（\(code)）"
+    }
+}
+
 struct AMapRouteResult {
     let coordinates: [CLLocationCoordinate2D]
     let distanceMeters: Double
