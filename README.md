@@ -1,6 +1,6 @@
-# 旅迹 Travelog · 基础版 0.6.1
+# 旅迹 Travelog · 基础版 0.6.2
 
-一本安静、只属于你的旅行手账。原生的 iPhone SwiftUI App：把旅程、旅行记录、每日行程、预订、备忘和照片收在同一个地方，也能把想去和去过的地方放到地图上。0.6.1 继续使用**高德地图 iOS SDK**：旅程地图支持标准、卫星与路况底图，选「全部」或「行程」时，同一天有明确开始时间和有效坐标的行程点会按时间排序，并按所选的驾车、步行、骑行或公共交通方式生成路线轨迹。**0.6.1 (8) 修复路线规划不生效和各处地点详情地图比例尺过小的问题**，详见下方「0.6.1 的修复」。
+一本安静、只属于你的旅行手账。原生的 iPhone SwiftUI App：把旅程、旅行记录、每日行程、预订、备忘和照片收在同一个地方，也能把想去和去过的地方放到地图上。0.6.2 继续使用**高德地图 iOS SDK**：旅程地图支持标准、卫星与路况底图，选「全部」或「行程」时，同一天有明确开始时间和有效坐标的行程点会按时间排序，并按所选的驾车、步行、骑行或公共交通方式生成路线轨迹。**0.6.2 (9) 为路线失败加入可理解的错误说明和路线诊断页；若高德以 Key 鉴权、权限或配额拒绝，会保留虚线降级而不再逐段重复无效请求**，详见下方「0.6.2 的路线诊断」。
 
 设计依据：[travelog-ios-design.md](travelog-ios-design.md)（v1.0）。
 
@@ -8,7 +8,7 @@
 >
 > 可以使用 GitHub Actions 的云端 macOS 编译 IPA，再在 Windows 上用 Sideloadly 签名安装。详细步骤见 **[WINDOWS-INSTALL.md](WINDOWS-INSTALL.md)**。有 Mac 时也可以按下方步骤用 Xcode 直装。
 >
-> 当前工作区是 Windows，没有 Xcode、iOS SDK 和真实 iPhone，因此本机完成的是源码、工程文件、工作流、资源与离线校验，**本机不能执行 `xcodebuild`、真机签名或安装**。App 面向 iOS 17.0 及以上。0.6.1 的源码已通过云端 [run #16](https://github.com/Mathys374/travelog/actions/runs/51106833256) 成功编译；高德 iOS Key 已存入本仓库的加密 Actions Secret `AMAP_IOS_API_KEY`（不写入源码或 Git 历史），云端运行器在构建时临时注入后编译、打包成功。请使用本次下载并核验的 **`dist\Travelog-0.6.1-with-key-unsigned.ipa`**；`dist\Travelog-0.6.0-with-key-unsigned.ipa` 是上一版带 Key 的历史包，`dist\Travelog-0.6.0-unsigned.ipa` 是空 Key 的历史验证包，均不再推荐。历史 0.5.0 (6) 的 [run #10](https://github.com/Mathys374/travelog/actions/runs/50875590733)（提交 `4efc8eb`）曾成功，**0.5.0 及更早的旧包不包含高德功能**。新 IPA 仍需在 Windows 上用 Sideloadly 签名安装。文字、照片、备份功能仍完全在本机处理；地图相关的在线说明见下方「数据、隐私与恢复规则」。
+> 当前工作区是 Windows，没有 Xcode、iOS SDK 和真实 iPhone，因此本机完成的是源码、工程文件、工作流、资源与离线校验，**本机不能执行 `xcodebuild`、真机签名或安装**。App 面向 iOS 17.0 及以上。0.6.2 的源码已通过云端 [run #17](https://github.com/Mathys374/travelog/actions/runs/51263228956) 成功编译；高德 iOS Key 已存入本仓库的加密 Actions Secret `AMAP_IOS_API_KEY`（不写入源码或 Git 历史），云端运行器在构建时临时注入后编译、打包成功。请使用本次下载并核验的 **`dist\Travelog-0.6.2-with-key-unsigned.ipa`**；0.6.1 及更早的带 Key / 空 Key 包只保留作历史验证，不再推荐。历史 0.5.0 (6) 的 [run #10](https://github.com/Mathys374/travelog/actions/runs/50875590733)（提交 `4efc8eb`）曾成功，**0.5.0 及更早的旧包不包含高德功能**。新 IPA 仍需在 Windows 上用 Sideloadly 签名安装。文字、照片、备份功能仍完全在本机处理；地图相关的在线说明见下方「数据、隐私与恢复规则」。
 
 ## 已实现的功能
 
@@ -29,7 +29,18 @@
 | **本地提醒与通知设置** | 为行程、预订和备忘添加一次性的本地通知；支持固定日期、预订/行程开始前若干分钟、预订/行程开始日前某一当地时刻、旅程开始或结束前后若干天的指定时刻。在「我的 → 通知与提醒」查看系统权限、已安排数量和待安排原因；点通知可跳到对应内容。 |
 | **个性化与示例** | 跟随系统 / 浅色 / 深色外观、触感反馈开关；一键载入三段随今天日期生成的示例旅程；清空本机全部数据。 |
 
-App 本身**不需要账号、没有自建后端**；文字、照片、备份仍只在本机。0.6.1 的在线地图由高德地图 iOS SDK 提供，构建时通过 CocoaPods 引入 `AMap3DMap-NO-IDFA` 与 `AMapSearch-NO-IDFA`，需要你自己的高德开放平台 Key。界面为简体中文。
+App 本身**不需要账号、没有自建后端**；文字、照片、备份仍只在本机。0.6.2 的在线地图由高德地图 iOS SDK 提供，构建时通过 CocoaPods 引入 `AMap3DMap-NO-IDFA` 与 `AMapSearch-NO-IDFA`，需要你自己的高德开放平台 Key。界面为简体中文。
+
+### 0.6.2 的路线诊断（针对「行程轨迹还是无法生成」）
+
+从你的真机截图看到，地图本身正常，选择步行后底部返回了 **`INVALID_USER_SCODE`**。高德搜索错误码 `1008`（`INVALID_USER_SCODE`）表示 **Key 与当前 App 的 Bundle ID 绑定不匹配或鉴权未通过**；这属于高德账号侧的 Key 配置问题，不是同一天有多个行程点、时间没有设置或路线解析导致的。仅改 App 代码不能代替控制台中的绑定。请按以下顺序处理：
+
+1. 登录[高德开放平台控制台](https://console.amap.com/dev/key/app)，进入 **应用管理 → 我的应用 → 对应的 Key**。服务平台必须是 **iOS**，Bundle ID 必须与安装包一致：**`com.tozxy.travelog`**。若原本创建的是 Web 服务 / Android / JavaScript Key，请新建正确的 iOS Key；若只是绑定写错，直接改绑该 Key 即可，改绑完成后通常重新打开 App 再试，不需要重新下载 IPA。也可用「路线诊断」页显示的 Key 末四位核对正在使用的是不是控制台里改绑的那个 Key。
+2. 用 Sideloadly 签名时保持 Bundle ID 为 `com.tozxy.travelog`（或在 Xcode 中修改工程的 Bundle ID 后，同步在高德为新的 Bundle ID 创建 / 绑定 Key 并重新构建）。不要只改安装包的标识而不改 Key 绑定。
+3. 安装 **0.6.2 (9)** 后进入旅程 → 地图 → 选「行程」及一种出行方式。若仍失败，底部会显示高德返回的具体错误说明与建议；点「查看诊断」或「查看诊断信息」，再点「复制诊断信息」。请把复制出的文字发来，其中包含 App 版本、Bundle ID、高德 Key 末四位、错误码及 SDK 原始信息，不包含完整 Key，可用于确认控制台与安装包使用了同一个 Key。若仍显示 `INVALID_USER_SCODE`，请再核对控制台中的 Bundle ID 是否与诊断页显示的 Bundle ID 完全一致。
+4. 新版本还把错误分类到更易读的说明：Key 无效 / 过期、无路线权限、配额、超时、网络、无可行路线等。遇到鉴权、权限或配额类错误后，剩余路段直接沿用橙色虚线示意，**不继续对下一段重复发送注定被拒绝的请求**；这与「所有失败都重试」不同，也会减少配额浪费。网络类问题仍可点「重试」。橙虚线只是降级示意，不代表已经成功算出道路轨迹。
+
+界面限制仍然存在：路线只存在当前会话的内存里，不写回行程或备份；路线预览不是逐向导航或实时到站提醒。地图瓦片能加载仅说明地图 Key 至少可用，**并不代表路线 Search 服务也通过鉴权**。没有高德账号或真实设备的环境无法替你验证控制台的 Key 绑定状态。
 
 ### 0.6.1 的修复（0.6.0 的高德特性保留）
 
@@ -172,16 +183,16 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、高德 Key 配置�
 技术要点：
 
 - SwiftUI + Foundation + PhotosUI + UIKit + UserNotifications + CoreLocation，地图/地点搜索/路线通过 CocoaPods 引入高德 iOS SDK（`AMap3DMap-NO-IDFA 11.3.300`、`AMapSearch-NO-IDFA 9.8.1` 及传递依赖 `AMapFoundation-NO-IDFA`）；没有 Swift Package，也没有自建后端。0.6.0 起需要配置 `AMapConfiguration.apiKey`：本机手动填写，或由云端工作流从仓库 Secret `AMAP_IOS_API_KEY` 注入；不要提交或分享真实 Key。
-- 单一 App target，`PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog`，`MARKETING_VERSION = 0.6.1`，`CURRENT_PROJECT_VERSION = 8`，`IPHONEOS_DEPLOYMENT_TARGET = 17.0`，`TARGETED_DEVICE_FAMILY = 1`（iPhone），`SWIFT_VERSION = 5.0`，仅竖屏；Info.plist 自动生成，并带有仅在点「使用当前位置」时使用的 `NSLocationWhenInUseUsageDescription` 文案。通知权限使用系统弹窗；高德 SDK 的隐私同意接口在启动地图/搜索功能时调用，地图功能需要网络与你自己的高德 Key。
+- 单一 App target，`PRODUCT_BUNDLE_IDENTIFIER = com.tozxy.travelog`，`MARKETING_VERSION = 0.6.2`，`CURRENT_PROJECT_VERSION = 9`，`IPHONEOS_DEPLOYMENT_TARGET = 17.0`，`TARGETED_DEVICE_FAMILY = 1`（iPhone），`SWIFT_VERSION = 5.0`，仅竖屏；Info.plist 自动生成，并带有仅在点「使用当前位置」时使用的 `NSLocationWhenInUseUsageDescription` 文案。通知权限使用系统弹窗；高德 SDK 的隐私同意接口在启动地图/搜索功能时调用，地图功能需要网络与你自己的高德 Key。
 - 数据保存：`AppData`（`schemaVersion = 3`）编码成 JSON；日期与时间戳使用 ISO 8601；照片存独立文件，模型只保存 UUID。可选的 `placeLocation` 与 `reminders` 缺失时旧 JSON 仍可解码。
 - 状态管理：单个 `AppStore: ObservableObject` 通过 `.environmentObject` 注入；每次修改立即持久化，写盘失败会回到上次成功保存的快照，且仅在写入成功后才清理孤立照片。示例数据会先批量修改内存、最后一次写盘；只读保护模式会拒绝所有写入，并由 `RootView` 切换到专用的 `DataRecoveryView`。
-- 界面基于 SF Symbols 和系统字体，无外部字体或自建网络图片；0.6.1 地图瓦片和搜索/路线结果由高德 SDK 加载。第三方 SDK 只用于地图相关功能，文字、照片、备份、提醒数据仍由 App 本机的 `AppStore` 管理。
+- 界面基于 SF Symbols 和系统字体，无外部字体或自建网络图片；0.6.2 地图瓦片和搜索/路线结果由高德 SDK 加载。第三方 SDK 只用于地图相关功能，文字、照片、备份、提醒数据仍由 App 本机的 `AppStore` 管理。
 
 ## 已做的校验（以及没有做的）
 
 已完成的离线校验位于 `.tools/`：
 
-- `check_swift_syntax.py`：用 tree-sitter-swift 解析全部 Swift 文件，0.6.1 当前为 **38 个 Swift 文件、0 个语法错误 / 缺失节点**（语法检查不等于完整 Swift 类型检查）。
+- `check_swift_syntax.py`：用 tree-sitter-swift 解析全部 Swift 文件，0.6.2 当前为 **38 个 Swift 文件、0 个语法错误 / 缺失节点**（语法检查不等于完整 Swift 类型检查）。
 - `validate_project.py`：以 UTF-8 解析 `project.pbxproj`，确认 Sources 阶段的 38 个源文件（含 `AMapMapView.swift`、`AMapServices.swift`、`AMapConfiguration.swift`）与 `Travelog/` 磁盘文件一致、Assets.xcassets 在 Resources 阶段、Debug/Release 配置齐全、最低版本 17.0、Bundle ID / 产品名 / 支持的平台正确、App 图标为 1024×1024 RGB PNG。
 - `validate_workflow.py`：校验 GitHub Actions 工作流的 YAML、触发条件、先 `pod install` 再用 `.xcworkspace` 无签名编译、Payload → IPA 打包步骤及 Artifacts 上传配置；同时验证高德 Key 仅从加密的 Actions Secret `AMAP_IOS_API_KEY` 传入、运行器内注入 `AMapConfiguration.swift`，且源码配置必须保持空字符串。
 - `make_app_icon.py`、`generate_xcodeproj.py`：资源与工程文件可复现生成。
@@ -200,7 +211,11 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、高德 Key 配置�
 
 0.6.1 (8) 的带 Key 云构建在 [run #16](https://github.com/Mathys374/travelog/actions/runs/51106833256)（提交 `2134f5473e6efe4ef25cdd964e46b5e6a62dbe07`，job `157816359771`）完成：工作流从加密 Secret `AMAP_IOS_API_KEY` 注入 Key，CocoaPods 安装、编译、IPA 打包和上传全部成功，日志确认 `** BUILD SUCCEEDED **` 且没有编译错误。首次 0.6.1 云构建 [run #15](https://github.com/Mathys374/travelog/actions/runs/51104467941) 指出 `setCenterCoordinate(_:animated:)` 已改名，提交 `2134f54` 改用 `setCenter(_:animated:)` 后通过。下载的 `Travelog-unsigned-ipa`（39,250,114 字节的 artifact ZIP）解包保存为 **`dist\Travelog-0.6.1-with-key-unsigned.ipa`**（39,895,945 字节），用 `.tools/verify_061_ipa.py` 通过 ZIP CRC、arm64 Mach-O、Bundle ID `com.tozxy.travelog`、版本 **0.6.1 (8)**、最低 iOS 17.0、仅 iPhone、198 个高德 `AMap.bundle` 资源条目和高德符号链接等检查，不含描述文件或代码签名。**0.6.1 带 Key IPA SHA-256：`507afebca2f5a51653d6830c2693be21591d1fcff819201963f0f69867ab918c`**。它的构建日志保存在 `.tools/tmp/amap-run16/log/xcodebuild.log`，`error:` 行数为 0。
 
-**仍未进行**真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。0.6.1 的带 Key IPA 通过云端编译、打包和静态包检查，但不代表高德后台一定接受该 Key，或该账号的绑定、服务权限与配额已经验证。建议安装后先打开示例旅程的旅程地图查看底图 → 依次切到卫星 / 路况并重开验证记忆 → 搜一个地点并选点，核对名称/地址 → 同一天设置至少两站有明确开始时间且已选有效坐标的行程 → 选「全部」或「行程」，依次验证驾车 / 公共交通 / 步行 / 骑行轨迹和里程/预计时间 → 重点确认驾车不再停留在未规划状态并画出沿道路的折线 → 打开各记录中的地点详情，确认地图聚焦到当前地点、比例尺适合阅读 → 检查清理坐标、改时间或改日期后路线联动，失败时橙色虚线只作示意 → 验证足迹地图、地点卡、提醒与备份仍正常。若高德返回 Key 校验失败，请核对控制台 Key 平台为 iOS、Bundle ID 为 `com.tozxy.travelog` 以及配额。**这个 IPA 是未签名包，仍须自行用 Sideloadly 签名安装；不要把它当作已签名安装包。**
+**0.6.1 批次仍未进行**真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest，后续真机截图已确认该批次的路线请求仍返回**高德鉴权错误 `INVALID_USER_SCODE`**（见上方「0.6.2 的路线诊断」）。0.6.1 的云端编译成功只证明源码可编译、打包，不代表高德后台接受该 Key；该账号的绑定、服务权限与配额仍需在高德控制台确认。
+
+0.6.2 (9) 的带 Key 云构建在 [run #17](https://github.com/Mathys374/travelog/actions/runs/51263228956)（提交 `0e3c9f09a47e9d3d8795f51f2a4a22f1352beeed`，job `158350041948`）完成：工作流从加密 Secret `AMAP_IOS_API_KEY` 注入 Key，CocoaPods 安装、Swift 编译、IPA 打包和 Artifacts 上传全部成功，日志确认 **`** BUILD SUCCEEDED **`** 且没有编译器错误。下载的 `Travelog-unsigned-ipa`（39,274,092 字节的 artifact ZIP）已解包保存为 **`dist\Travelog-0.6.2-with-key-unsigned.ipa`**（39,917,138 字节，SHA-256：`46b641a4d2de994e7aec96da5c8e95cd6cdde8495ba5aa2525a4c4000ec0a205`）；通过 `.tools/verify_062_ipa.py` 的 ZIP CRC、arm64 Mach-O、Bundle ID `com.tozxy.travelog`、版本 **0.6.2 (9)**、最低 iOS 17.0、仅 iPhone、198 个高德资源条目、无签名及诊断文案存在性检查。云端日志保存在 `.tools/tmp/amap-run17/xcodebuild.log`。
+
+**仍未进行**真机签名安装、真实 iPhone 运行、模拟器运行、UI 自动化或 XCTest。0.6.2 的云端编译与静态包检查只验证新代码可以编译、打包；**没有验证你的高德控制台 Key 绑定已改对**，也不能仅凭编译成功断言路线会恢复。请先按上方 0.6.2 步骤核对 iOS Key 与 Bundle ID，再安装新包复测：选「行程」和一种出行方式，若成功会显示实际折线；若失败，底部现在会显示中文原因与处理建议，点「查看诊断」→「复制诊断信息」后可发给开发者核对版本、Bundle ID、Key 末四位和 SDK 原始错误码。**这个 IPA 是未签名包，仍须自行用 Sideloadly 签名安装；不要把它当作已签名安装包。**
 
 ### 给后续开发者
 
@@ -210,4 +225,4 @@ WINDOWS-INSTALL.md             只用 Windows 的云构建、高德 Key 配置�
 
 ## 版本
 
-`0.6.1 (8)` · 高德地图 · 标准 / 卫星 / 路况底图 · 四种出行方式路线轨迹 · 修复路线规划与地点地图焦距 · 2026-12-22
+`0.6.2 (9)` · 高德地图 · 标准 / 卫星 / 路况底图 · 四种出行方式路线轨迹 · 路线错误诊断与鉴权降级 · 2026-12-23
