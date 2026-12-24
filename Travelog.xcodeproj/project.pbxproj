@@ -23,6 +23,7 @@
 		F7A848BA88B7A90BA788611B /* AMapTransitPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80ACB18993F9DD4F70D378B4 /* AMapTransitPlan.swift */; };
 		276D6C3DA8595B3C5FEEF944 /* LocationPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C1DD70C736F50806D2C9EE5 /* LocationPickerView.swift */; };
 		996DA3FCE9C3E3745161BC6F /* PlaceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECE98102E7FF5929E385506E /* PlaceViews.swift */; };
+		C8FD2545E41D8D427A9FE0E1 /* TravelMapDirectionalArrow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DAC6045864A881B837297CB /* TravelMapDirectionalArrow.swift */; };
 		FC87A0CC57B31ED4D8C2F540 /* TravelMapRoadPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C23F9EFF934E8FCA52653E1 /* TravelMapRoadPlanner.swift */; };
 		5FD00E60DE56AF33B87A6985 /* TravelMapRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E51143C8E92AC36630FF717C /* TravelMapRoutes.swift */; };
 		2465C10EC66B8E1EA222C475 /* TravelMapViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F570A10A0A71E17982BBFE /* TravelMapViews.swift */; };
@@ -69,6 +70,7 @@
 		80ACB18993F9DD4F70D378B4 /* AMapTransitPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AMapTransitPlan.swift; sourceTree = "<group>"; };
 		6C1DD70C736F50806D2C9EE5 /* LocationPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationPickerView.swift; sourceTree = "<group>"; };
 		ECE98102E7FF5929E385506E /* PlaceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceViews.swift; sourceTree = "<group>"; };
+		4DAC6045864A881B837297CB /* TravelMapDirectionalArrow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelMapDirectionalArrow.swift; sourceTree = "<group>"; };
 		7C23F9EFF934E8FCA52653E1 /* TravelMapRoadPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelMapRoadPlanner.swift; sourceTree = "<group>"; };
 		E51143C8E92AC36630FF717C /* TravelMapRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelMapRoutes.swift; sourceTree = "<group>"; };
 		F5F570A10A0A71E17982BBFE /* TravelMapViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelMapViews.swift; sourceTree = "<group>"; };
@@ -242,6 +244,7 @@
 				80ACB18993F9DD4F70D378B4 /* AMapTransitPlan.swift */,
 				6C1DD70C736F50806D2C9EE5 /* LocationPickerView.swift */,
 				ECE98102E7FF5929E385506E /* PlaceViews.swift */,
+				4DAC6045864A881B837297CB /* TravelMapDirectionalArrow.swift */,
 				7C23F9EFF934E8FCA52653E1 /* TravelMapRoadPlanner.swift */,
 				E51143C8E92AC36630FF717C /* TravelMapRoutes.swift */,
 				F5F570A10A0A71E17982BBFE /* TravelMapViews.swift */,
@@ -389,6 +392,7 @@
 				F7A848BA88B7A90BA788611B /* AMapTransitPlan.swift in Sources */,
 				276D6C3DA8595B3C5FEEF944 /* LocationPickerView.swift in Sources */,
 				996DA3FCE9C3E3745161BC6F /* PlaceViews.swift in Sources */,
+				C8FD2545E41D8D427A9FE0E1 /* TravelMapDirectionalArrow.swift in Sources */,
 				FC87A0CC57B31ED4D8C2F540 /* TravelMapRoadPlanner.swift in Sources */,
 				5FD00E60DE56AF33B87A6985 /* TravelMapRoutes.swift in Sources */,
 				2465C10EC66B8E1EA222C475 /* TravelMapViews.swift in Sources */,
@@ -546,7 +550,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "旅迹";
@@ -560,7 +564,7 @@
 				"$(inherited)",
 				"@executable_path/Frameworks",
 			);
-				MARKETING_VERSION = 0.8.0;
+				MARKETING_VERSION = 0.8.1;
 				OTHER_LDFLAGS = (
 				"$(inherited)",
 				"-ObjC",
@@ -582,7 +586,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "旅迹";
@@ -596,7 +600,7 @@
 				"$(inherited)",
 				"@executable_path/Frameworks",
 			);
-				MARKETING_VERSION = 0.8.0;
+				MARKETING_VERSION = 0.8.1;
 				OTHER_LDFLAGS = (
 				"$(inherited)",
 				"-ObjC",

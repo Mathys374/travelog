@@ -222,19 +222,37 @@ final class AMapClient: NSObject, AMapSearchDelegate {
         let client = try readyClient()
         switch mode {
         case .driving:
-            // The v2 driving endpoint rejects this iOS key with error 1012,
-            // while the v1 endpoint used by the other travel modes works.
-            // `requireExtension` asks the v1 service for step polylines too;
-            // `parse` still falls back to path- and route-level geometry.
-            let request = AMapDrivingRouteSearchRequest()
-            request.origin = Self.geoPoint(origin)
-            request.destination = Self.geoPoint(destination)
-            // 10 asks for several alternatives while taking real-time traffic
-            // into account. `requireExtension` also returns the TMC pieces.
-            request.strategy = 10
-            request.requireExtension = true
-            let response = try await runRoute(request, client: client)
-            return try Self.parse(response, mode: mode)
+            // AMap's current driving planner uses strategy 32 (recommended by
+            // AMap, the same choice as the Gaode app). Try it first so the
+            // primary route and alternatives follow the same modern plan.
+            let current = AMapDrivingCalRouteSearchRequest()
+            current.origin = Self.geoPoint(origin)
+            current.destination = Self.geoPoint(destination)
+            current.strategy = 32
+            current.showFieldType = .all
+            do {
+                let response = try await runRoute(current, client: client)
+                return try Self.parse(response, mode: mode)
+            } catch {
+                // Some iOS keys (including the one this app was configured
+                // with) cannot call the v2 endpoint and return 1012/1003.
+                // Keep driving usable by falling back only for that explicit
+                // permission response; offline, timeout or bad-parameter
+                // errors are surfaced as usual rather than retried.
+                let code = AMapRouteFailureInfo(error: error).code
+                guard code == 1012 || code == 1003 else { throw error }
+            }
+
+            // Compatibility planner: 10 asks for several alternatives while
+            // taking traffic into account. `requireExtension` also requests
+            // step geometry and TMC pieces for the colour-coded trace.
+            let legacy = AMapDrivingRouteSearchRequest()
+            legacy.origin = Self.geoPoint(origin)
+            legacy.destination = Self.geoPoint(destination)
+            legacy.strategy = 10
+            legacy.requireExtension = true
+            let legacyResponse = try await runRoute(legacy, client: client)
+            return try Self.parse(legacyResponse, mode: mode)
         case .walking:
             let request = AMapWalkingRouteSearchRequest()
             request.origin = Self.geoPoint(origin)
@@ -287,7 +305,9 @@ final class AMapClient: NSObject, AMapSearchDelegate {
                 self?.expireRoute(key)
             }
             routeTimeouts[key] = timeout
-            if let driving = request as? AMapDrivingRouteSearchRequest {
+            if let currentDriving = request as? AMapDrivingCalRouteSearchRequest {
+                client.aMapDrivingV2RouteSearch(currentDriving)
+            } else if let driving = request as? AMapDrivingRouteSearchRequest {
                 client.aMapDrivingRouteSearch(driving)
             } else if let walking = request as? AMapWalkingRouteSearchRequest {
                 client.aMapWalkingRouteSearch(walking)

@@ -288,6 +288,40 @@ enum TravelMapGeometry {
         region(forPlaces: points.map(\.place), fallback: fallback)
     }
 
+    /// Frame a just-planned route at street scale. A point-set camera keeps a
+    /// wide minimum span for browsing pins, which can leave a 700 m walk tiny
+    /// on a tall phone screen. Route fitting accounts for that portrait aspect
+    /// ratio, fits every leg, and leaves a small margin for the endpoint pins.
+    static func routeViewport(
+        for coordinates: [CLLocationCoordinate2D]
+    ) -> TravelMapViewport? {
+        let valid = coordinates.filter(isValid)
+        guard !valid.isEmpty else { return nil }
+        guard let minLat = valid.map(\.latitude).min(),
+              let maxLat = valid.map(\.latitude).max(),
+              let minLon = valid.map(\.longitude).min(),
+              let maxLon = valid.map(\.longitude).max() else { return nil }
+
+        let centerLatitude = (minLat + maxLat) / 2
+        let centerLongitude = (minLon + maxLon) / 2
+        let latitudeSpan = maxLat - minLat
+        let longitudeSpan = maxLon - minLon
+        let longitudeDelta = min(max(longitudeSpan * 1.40, 0.0045), 345)
+        let longitudeScale = max(0.20, cos(centerLatitude * .pi / 180))
+        // Portrait map views need extra latitude for a wide route to reach
+        // both screen edges at a usable street-level zoom.
+        let latitudeForWidth = longitudeDelta * longitudeScale / 0.48
+        let latitudeDelta = min(max(latitudeSpan * 1.65, latitudeForWidth), 170)
+        return TravelMapViewport(
+            center: CLLocationCoordinate2D(
+                latitude: max(-85, min(85, centerLatitude)),
+                longitude: centerLongitude
+            ),
+            latitudeDelta: latitudeDelta,
+            longitudeDelta: longitudeDelta
+        )
+    }
+
     private static func isValid(_ coordinate: CLLocationCoordinate2D) -> Bool {
         coordinate.latitude.isFinite
             && coordinate.longitude.isFinite
@@ -337,8 +371,9 @@ enum TravelMapRoutePalette {
     static let transitWalkArrow = UIColor(hex: 0x2E76ED)
     static let lightRoute = UIColor(hex: 0x57B8EC)
     static let lightRouteCasing = UIColor.white
-    static let trafficCasing = UIColor(hex: 0x31485A)
-    static let trafficUnknown = UIColor(hex: 0x4D91D1)
+    /// A route without usable traffic pieces uses the same blue as a transit
+    /// ride, never a dark outline or a misleading traffic colour.
+    static let trafficUnknown = UIColor(hex: 0x1877F2)
     static let startBadge = UIColor(hex: 0x179B70)
     static let endBadge = UIColor(hex: 0xE4474D)
     static let transferBadge = UIColor(hex: 0x25313B)
@@ -397,8 +432,12 @@ struct TravelMapScreen: View {
         self.routes = routes
         self.fallbackCenter = fallbackCenter
         self.yearFilter = yearFilter
+        // Use the itinerary's own endpoints as the first camera estimate. It
+        // is replaced by the actual planned trace as soon as AMap responds.
+        let routeSeed = routes.flatMap(\.coordinates)
         _viewport = State(
-            initialValue: TravelMapGeometry.region(forPoints: points, fallback: fallbackCenter)
+            initialValue: TravelMapGeometry.routeViewport(for: routeSeed)
+                ?? TravelMapGeometry.region(forPoints: points, fallback: fallbackCenter)
         )
     }
 
@@ -537,7 +576,8 @@ struct TravelMapScreen: View {
         var lines: [TravelMapPolylineStyle] = []
         for leg in visibleRoadLegs {
             // Public transit alternatives have their own geometry. Walking
-            // sections are blue directional arrows; rides use a blue line.
+            // sections are blue chevrons; rides use a blue line with a thin
+            // darker blue edge.
             if leg.mode == .transit, leg.isRoadRoute,
                let option = leg.selectedTransitOption, !option.tracks.isEmpty {
                 for (index, track) in option.tracks.enumerated() {
@@ -562,58 +602,43 @@ struct TravelMapScreen: View {
                             )
                         )
                     } else {
-                        lines.append(
-                            TravelMapPolylineStyle(
-                                id: "\(leg.id).transit.\(index).walkCasing",
-                                coordinates: track.coordinates,
-                                color: TravelMapRoutePalette.transitWalkCasing,
-                                width: 8,
-                                isDashed: false
+                        let arrows = TravelMapDirectionalArrow.chevrons(along: track.coordinates)
+                        for (arrowIndex, arrow) in arrows.enumerated() {
+                            lines.append(
+                                TravelMapPolylineStyle(
+                                    id: "\(leg.id).transit.\(index).arrow.\(arrowIndex)",
+                                    coordinates: arrow,
+                                    color: TravelMapRoutePalette.transitWalkArrow,
+                                    width: 3.2,
+                                    isDashed: false
+                                )
                             )
-                        )
-                        lines.append(
-                            TravelMapPolylineStyle(
-                                id: "\(leg.id).transit.\(index).walk",
-                                coordinates: track.coordinates,
-                                color: TravelMapRoutePalette.transitWalkArrow,
-                                width: 5,
-                                isDashed: false,
-                                usesArrow: true
-                            )
-                        )
+                        }
                     }
                 }
                 continue
             }
             if leg.isRoadRoute, leg.mode == .driving {
-                let segments = leg.selectedRouteOption?.trafficSegments ?? []
+                // Keep the full outline blue first. Known TMC pieces are then
+                // painted over it in traffic colours; missing/unknown pieces
+                // stay the same clean blue while the full route stays visible.
                 lines.append(
                     TravelMapPolylineStyle(
-                        id: "\(leg.id).traffic.casing",
+                        id: "\(leg.id).traffic.base",
                         coordinates: leg.coordinates,
-                        color: segments.isEmpty ? TravelMapRoutePalette.casing : TravelMapRoutePalette.trafficCasing,
-                        width: segments.isEmpty ? 8 : 9,
+                        color: TravelMapRoutePalette.transitRide,
+                        width: 7,
                         isDashed: false
                     )
                 )
-                if segments.isEmpty {
-                    lines.append(
-                        TravelMapPolylineStyle(
-                            id: "\(leg.id).traffic.no-data",
-                            coordinates: leg.coordinates,
-                            color: TravelMapRoutePalette.trafficUnknown,
-                            width: 5,
-                            isDashed: false
-                        )
-                    )
-                } else {
-                    for segment in segments {
+                if let option = leg.selectedRouteOption, option.hasTrafficData {
+                    for segment in option.trafficSegments where segment.level != .unknown {
                         lines.append(
                             TravelMapPolylineStyle(
                                 id: "\(leg.id).traffic.\(segment.id)",
                                 coordinates: segment.coordinates,
                                 color: TravelMapRoutePalette.trafficColor(segment.level),
-                                width: 6,
+                                width: 7,
                                 isDashed: false
                             )
                         )
@@ -1041,6 +1066,7 @@ struct TravelMapScreen: View {
               travelMode == mode else { return }
         roadPlan = plan
         plannedRouteSignature = signature
+        fitRouteCamera(plan)
     }
 
     private func retryRoadPlanning() {
@@ -1057,7 +1083,9 @@ struct TravelMapScreen: View {
               let leg = plan.legs.first(where: { $0.id == legID }),
               leg.selectedTransitOptionIndex != optionIndex,
               leg.transitOptions.indices.contains(optionIndex) else { return }
-        roadPlan = plan.selectingTransitOption(optionIndex, forLegID: legID)
+        let updated = plan.selectingTransitOption(optionIndex, forLegID: legID)
+        roadPlan = updated
+        fitRouteCamera(updated)
         Haptics.selection()
     }
 
@@ -1068,8 +1096,18 @@ struct TravelMapScreen: View {
               let leg = plan.legs.first(where: { $0.id == legID }),
               leg.selectedRouteOptionIndex != optionIndex,
               leg.routeOptions.indices.contains(optionIndex) else { return }
-        roadPlan = plan.selectingRouteOption(optionIndex, forLegID: legID)
+        let updated = plan.selectingRouteOption(optionIndex, forLegID: legID)
+        roadPlan = updated
+        fitRouteCamera(updated)
         Haptics.selection()
+    }
+
+    /// Refit only when a route is delivered or its alternative changes, so a
+    /// later manual pan or pinch is never pulled back by a view update.
+    private func fitRouteCamera(_ plan: TravelMapRoadPlan) {
+        let coordinates = plan.legs.flatMap(\.coordinates)
+        guard let fitted = TravelMapGeometry.routeViewport(for: coordinates) else { return }
+        viewport = fitted
     }
 
     private func fitCamera(to list: [TravelMapPoint]) {

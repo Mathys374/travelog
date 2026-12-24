@@ -63,9 +63,6 @@ struct TravelMapPolylineStyle: Identifiable {
     let color: UIColor
     let width: CGFloat
     let isDashed: Bool
-    /// Draw a directional arrow line (used for walking sections of a transit
-    /// route, like map-wayfinding arrows).
-    var usesArrow: Bool = false
 }
 
 /// Offline fallback behind the map. It also keeps the screen readable while
@@ -302,7 +299,7 @@ struct AMapOverview: UIViewRepresentable {
                 let trace = style.coordinates
                     .map { "\($0.latitude),\($0.longitude)" }
                     .joined(separator: ";")
-                return "\(style.id)|\(style.width)|\(style.isDashed)|\(style.usesArrow)|\(style.color.description)|\(trace)"
+                return "\(style.id)|\(style.width)|\(style.isDashed)|\(style.color.description)|\(trace)"
             }.joined(separator: "||")
             guard signature != polylineSignature else { return }
             polylineSignature = signature
@@ -349,10 +346,9 @@ struct AMapOverview: UIViewRepresentable {
             let renderer: MAPolylineRenderer? = MAPolylineRenderer(polyline: polyline)
             renderer?.strokeColor = style?.color ?? .systemTeal
             renderer?.lineWidth = style?.width ?? 4
-            if style?.usesArrow == true {
-                renderer?.is3DArrowLine = true
-                renderer?.sideColor = (style?.color ?? .systemTeal).withAlphaComponent(0.34)
-            } else if style?.isDashed == true {
+            renderer?.lineJoinType = kMALineJoinRound
+            renderer?.lineCapType = kMALineCapRound
+            if style?.isDashed == true {
                 renderer?.lineDashType = kMALineDashTypeSquare
             }
             return renderer

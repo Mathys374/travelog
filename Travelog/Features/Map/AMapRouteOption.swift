@@ -29,5 +29,8 @@ struct AMapRouteOption: Identifiable {
     let durationSeconds: Double
     let trafficSegments: [AMapTrafficSegment]
 
-    var hasTrafficData: Bool { !trafficSegments.isEmpty }
+    /// A TMC record with status 0 is still unknown, not a colour. Treat a
+    /// response containing only unknown records exactly like one without TMC
+    /// data, so the trace stays a single clean blue line.
+    var hasTrafficData: Bool { trafficSegments.contains { $0.level != .unknown } }
 }
