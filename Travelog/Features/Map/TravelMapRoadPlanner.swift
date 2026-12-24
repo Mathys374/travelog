@@ -274,7 +274,7 @@ enum TravelMapRoadPlanner {
         let originName = route.stopNames.indices.contains(index) ? route.stopNames[index] : nil
         let destinationName = route.stopNames.indices.contains(index + 1)
             ? route.stopNames[index + 1] : nil
-        TravelMapRoadLeg(
+        return TravelMapRoadLeg(
             id: id,
             routeID: route.id,
             localDay: route.localDay,
