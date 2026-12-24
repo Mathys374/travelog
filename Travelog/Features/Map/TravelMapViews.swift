@@ -326,7 +326,7 @@ enum TravelMapDisplayMode: String, CaseIterable, Identifiable {
     }
 }
 
-private enum TravelMapRoutePalette {
+enum TravelMapRoutePalette {
     static let casing = UIColor(red: 18 / 255, green: 63 / 255, blue: 56 / 255, alpha: 1)
     static let line = UIColor(red: 1, green: 209 / 255, blue: 102 / 255, alpha: 1)
     static let fallbackLine = UIColor(red: 244 / 255, green: 162 / 255, blue: 97 / 255, alpha: 1)
@@ -334,6 +334,24 @@ private enum TravelMapRoutePalette {
     static let transitRide = UIColor(hex: 0x1877F2)
     static let transitWalk = UIColor(hex: 0x6B7785)
     static let transitWalkCasing = UIColor.white
+    static let transitWalkArrow = UIColor(hex: 0x2E76ED)
+    static let lightRoute = UIColor(hex: 0x57B8EC)
+    static let lightRouteCasing = UIColor.white
+    static let trafficCasing = UIColor(hex: 0x31485A)
+    static let trafficUnknown = UIColor(hex: 0x4D91D1)
+    static let startBadge = UIColor(hex: 0x179B70)
+    static let endBadge = UIColor(hex: 0xE4474D)
+    static let transferBadge = UIColor(hex: 0x25313B)
+
+    static func trafficColor(_ level: AMapTrafficLevel) -> UIColor {
+        switch level {
+        case .smooth: return UIColor(hex: 0x20A866)
+        case .slow: return UIColor(hex: 0xF4B629)
+        case .congested: return UIColor(hex: 0xF07C32)
+        case .severe: return UIColor(hex: 0xD23B3F)
+        case .unknown: return trafficUnknown
+        }
+    }
 }
 
 // MARK: - Full-screen map
@@ -416,7 +434,7 @@ struct TravelMapScreen: View {
             let positions = route.coordinates.map { coordinate in
                 "\(coordinate.latitude),\(coordinate.longitude)"
             }.joined(separator: ";")
-            return "\(route.id):\(positions)"
+            return "\(route.id):\(positions):\(route.stopNames.joined(separator: "/"))"
         }.joined(separator: "|")
     }
 
@@ -450,7 +468,7 @@ struct TravelMapScreen: View {
     }
 
     private var markers: [TravelMapMarker] {
-        visiblePoints.map { point in
+        var result: [TravelMapMarker] = visiblePoints.map { point in
             TravelMapMarker(
                 id: point.id,
                 coordinate: point.coordinate,
@@ -459,17 +477,71 @@ struct TravelMapScreen: View {
                 isSelected: selectedPointID == point.id
             )
         }
+        // Map wayfinding badges for the currently selected alternatives.
+        // Ordinary catalog pins stay interactive; these endpoint markers share
+        // the same layer so they zoom and pan together with the route.
+        for leg in visibleRoadLegs where leg.coordinates.count >= 2 {
+            guard let start = leg.coordinates.first, let end = leg.coordinates.last else { continue }
+            result.append(
+                TravelMapMarker(
+                    id: "\(leg.id).route.start",
+                    coordinate: start,
+                    symbol: "circle.fill",
+                    tint: TravelMapRoutePalette.startBadge,
+                    isSelected: false,
+                    badge: "起"
+                )
+            )
+            result.append(
+                TravelMapMarker(
+                    id: "\(leg.id).route.end",
+                    coordinate: end,
+                    symbol: "circle.fill",
+                    tint: TravelMapRoutePalette.endBadge,
+                    isSelected: false,
+                    badge: "终"
+                )
+            )
+            if leg.mode == .transit, leg.isRoadRoute, let option = leg.selectedTransitOption {
+                for (trackIndex, track) in option.tracks.enumerated()
+                    where track.kind.isRide && track.coordinates.count >= 2 {
+                    guard let boarding = track.coordinates.first,
+                          let alighting = track.coordinates.last else { continue }
+                    result.append(
+                        TravelMapMarker(
+                            id: "\(leg.id).route.board.\(trackIndex)",
+                            coordinate: boarding,
+                            symbol: "circle.fill",
+                            tint: TravelMapRoutePalette.transferBadge,
+                            isSelected: false,
+                            badge: "上"
+                        )
+                    )
+                    result.append(
+                        TravelMapMarker(
+                            id: "\(leg.id).route.alight.\(trackIndex)",
+                            coordinate: alighting,
+                            symbol: "circle.fill",
+                            tint: TravelMapRoutePalette.transferBadge,
+                            isSelected: false,
+                            badge: "下"
+                        )
+                    )
+                }
+            }
+        }
+        return result
     }
 
     private var overlayPolylines: [TravelMapPolylineStyle] {
         var lines: [TravelMapPolylineStyle] = []
         for leg in visibleRoadLegs {
-            // Public transit alternatives have their own geometry. Use the
-            // currently selected option and draw every walk/bus/metro/rail
-            // section separately, so changing the card also changes the map.
+            // Public transit alternatives have their own geometry. Walking
+            // sections are blue directional arrows; rides use a blue line.
             if leg.mode == .transit, leg.isRoadRoute,
                let option = leg.selectedTransitOption, !option.tracks.isEmpty {
                 for (index, track) in option.tracks.enumerated() {
+                    guard track.coordinates.count >= 2 else { continue }
                     if track.kind.isRide {
                         lines.append(
                             TravelMapPolylineStyle(
@@ -495,7 +567,7 @@ struct TravelMapScreen: View {
                                 id: "\(leg.id).transit.\(index).walkCasing",
                                 coordinates: track.coordinates,
                                 color: TravelMapRoutePalette.transitWalkCasing,
-                                width: 7,
+                                width: 8,
                                 isDashed: false
                             )
                         )
@@ -503,13 +575,71 @@ struct TravelMapScreen: View {
                             TravelMapPolylineStyle(
                                 id: "\(leg.id).transit.\(index).walk",
                                 coordinates: track.coordinates,
-                                color: TravelMapRoutePalette.transitWalk,
-                                width: 4,
-                                isDashed: true
+                                color: TravelMapRoutePalette.transitWalkArrow,
+                                width: 5,
+                                isDashed: false,
+                                usesArrow: true
                             )
                         )
                     }
                 }
+                continue
+            }
+            if leg.isRoadRoute, leg.mode == .driving {
+                let segments = leg.selectedRouteOption?.trafficSegments ?? []
+                lines.append(
+                    TravelMapPolylineStyle(
+                        id: "\(leg.id).traffic.casing",
+                        coordinates: leg.coordinates,
+                        color: segments.isEmpty ? TravelMapRoutePalette.casing : TravelMapRoutePalette.trafficCasing,
+                        width: segments.isEmpty ? 8 : 9,
+                        isDashed: false
+                    )
+                )
+                if segments.isEmpty {
+                    lines.append(
+                        TravelMapPolylineStyle(
+                            id: "\(leg.id).traffic.no-data",
+                            coordinates: leg.coordinates,
+                            color: TravelMapRoutePalette.trafficUnknown,
+                            width: 5,
+                            isDashed: false
+                        )
+                    )
+                } else {
+                    for segment in segments {
+                        lines.append(
+                            TravelMapPolylineStyle(
+                                id: "\(leg.id).traffic.\(segment.id)",
+                                coordinates: segment.coordinates,
+                                color: TravelMapRoutePalette.trafficColor(segment.level),
+                                width: 6,
+                                isDashed: false
+                            )
+                        )
+                    }
+                }
+                continue
+            }
+            if leg.isRoadRoute, leg.mode == .walking || leg.mode == .riding {
+                lines.append(
+                    TravelMapPolylineStyle(
+                        id: "\(leg.id).light.casing",
+                        coordinates: leg.coordinates,
+                        color: TravelMapRoutePalette.lightRouteCasing,
+                        width: 9,
+                        isDashed: false
+                    )
+                )
+                lines.append(
+                    TravelMapPolylineStyle(
+                        id: "\(leg.id).light.line",
+                        coordinates: leg.coordinates,
+                        color: TravelMapRoutePalette.lightRoute,
+                        width: 5.5,
+                        isDashed: false
+                    )
+                )
                 continue
             }
             lines.append(
@@ -517,7 +647,7 @@ struct TravelMapScreen: View {
                     id: "\(leg.id).casing",
                     coordinates: leg.coordinates,
                     color: TravelMapRoutePalette.casing,
-                    width: leg.isRoadRoute ? 8 : 6,
+                    width: 6,
                     isDashed: false
                 )
             )
@@ -525,11 +655,11 @@ struct TravelMapScreen: View {
                 TravelMapPolylineStyle(
                     id: "\(leg.id).line",
                     coordinates: leg.coordinates,
-                    color: leg.isRoadRoute
-                        ? TravelMapRoutePalette.line
+                    color: leg.isRoadRoute && leg.selectedRouteOption != nil
+                        ? TravelMapRoutePalette.trafficUnknown
                         : TravelMapRoutePalette.fallbackLine,
-                    width: leg.isRoadRoute ? 4 : 3,
-                    isDashed: !leg.isRoadRoute
+                    width: leg.isRoadRoute && leg.selectedRouteOption != nil ? 4.5 : 3,
+                    isDashed: !(leg.isRoadRoute && leg.selectedRouteOption != nil)
                 )
             )
         }
@@ -771,6 +901,16 @@ struct TravelMapScreen: View {
             )
             .padding(.horizontal, 12)
             .padding(.bottom, 10)
+        } else if let plan = visibleRoadPlan,
+                  plan.mode != .transit,
+                  plan.roadLegCount > 0,
+                  plan.fallbackLegCount == 0 {
+            TravelMapRoadDock(
+                plan: plan,
+                onSelectOption: selectRouteOption
+            )
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
         } else {
             VStack(spacing: 5) {
                 Label("点按地图标记查看详情", systemImage: "mappin.and.ellipse")
@@ -918,6 +1058,17 @@ struct TravelMapScreen: View {
               leg.selectedTransitOptionIndex != optionIndex,
               leg.transitOptions.indices.contains(optionIndex) else { return }
         roadPlan = plan.selectingTransitOption(optionIndex, forLegID: legID)
+        Haptics.selection()
+    }
+
+    /// Switching a driving / walking / riding alternative only changes the
+    /// presented option. It never modifies the planned itinerary or its stops.
+    private func selectRouteOption(_ legID: String, _ optionIndex: Int) {
+        guard let plan = visibleRoadPlan, plan.mode != .transit,
+              let leg = plan.legs.first(where: { $0.id == legID }),
+              leg.selectedRouteOptionIndex != optionIndex,
+              leg.routeOptions.indices.contains(optionIndex) else { return }
+        roadPlan = plan.selectingRouteOption(optionIndex, forLegID: legID)
         Haptics.selection()
     }
 

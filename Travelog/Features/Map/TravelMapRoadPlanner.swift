@@ -49,6 +49,13 @@ struct TravelMapRoadLeg: Identifiable {
     /// always derived from the option at `selectedTransitOptionIndex`.
     let transitOptions: [AMapTransitOption]
     let selectedTransitOptionIndex: Int
+    /// All usable driving / walking / riding alternatives returned for this
+    /// leg. Transit options use `transitOptions` instead.
+    var routeOptions: [AMapRouteOption] = []
+    var selectedRouteOptionIndex: Int = 0
+    /// Names of this pair's endpoints, from the ordered daily itinerary.
+    var originName: String? = nil
+    var destinationName: String? = nil
 
     var selectedTransitOption: AMapTransitOption? {
         guard mode == .transit, transitOptions.indices.contains(selectedTransitOptionIndex) else {
@@ -60,6 +67,13 @@ struct TravelMapRoadLeg: Identifiable {
     /// The plan for the currently displayed alternative; kept as a computed
     /// property so existing summaries do not need to know about option state.
     var transitPlan: AMapTransitPlan? { selectedTransitOption?.plan }
+
+    var selectedRouteOption: AMapRouteOption? {
+        guard mode != .transit, routeOptions.indices.contains(selectedRouteOptionIndex) else {
+            return nil
+        }
+        return routeOptions[selectedRouteOptionIndex]
+    }
 
     func selectingTransitOption(_ index: Int) -> TravelMapRoadLeg {
         guard let option = mode == .transit && transitOptions.indices.contains(index)
@@ -75,7 +89,33 @@ struct TravelMapRoadLeg: Identifiable {
             expectedTravelTime: option.plan.totalDurationSeconds ?? expectedTravelTime,
             summary: option.plan.headline,
             transitOptions: transitOptions,
-            selectedTransitOptionIndex: index
+            selectedTransitOptionIndex: index,
+            routeOptions: routeOptions,
+            selectedRouteOptionIndex: selectedRouteOptionIndex,
+            originName: originName,
+            destinationName: destinationName
+        )
+    }
+
+    func selectingRouteOption(_ index: Int) -> TravelMapRoadLeg {
+        guard mode != .transit, routeOptions.indices.contains(index) else { return self }
+        let option = routeOptions[index]
+        return TravelMapRoadLeg(
+            id: id,
+            routeID: routeID,
+            localDay: localDay,
+            mode: mode,
+            coordinates: option.coordinates,
+            isRoadRoute: isRoadRoute,
+            distanceMeters: option.distanceMeters,
+            expectedTravelTime: option.durationSeconds,
+            summary: summary,
+            transitOptions: transitOptions,
+            selectedTransitOptionIndex: selectedTransitOptionIndex,
+            routeOptions: routeOptions,
+            selectedRouteOptionIndex: index,
+            originName: originName,
+            destinationName: destinationName
         )
     }
 }
@@ -121,6 +161,14 @@ struct TravelMapRoadPlan {
             issues: issues
         )
     }
+
+    func selectingRouteOption(_ index: Int, forLegID legID: String) -> TravelMapRoadPlan {
+        TravelMapRoadPlan(
+            legs: legs.map { $0.id == legID ? $0.selectingRouteOption(index) : $0 },
+            mode: mode,
+            issues: issues
+        )
+    }
 }
 
 /// Plans only the existing daily stop pairs. Locations, ordering and the
@@ -146,6 +194,9 @@ enum TravelMapRoadPlanner {
                 let origin = route.coordinates[index]
                 let destination = route.coordinates[index + 1]
                 let legID = "\(route.id)#\(index)"
+                let originName = route.stopNames.indices.contains(index) ? route.stopNames[index] : nil
+                let destinationName = route.stopNames.indices.contains(index + 1)
+                    ? route.stopNames[index + 1] : nil
                 // Once AMap rejects the key, service permission or quota,
                 // retrying every remaining leg cannot succeed and would only
                 // send more doomed requests. Keep the same orange straight
@@ -183,7 +234,11 @@ enum TravelMapRoadPlanner {
                                 && result.durationSeconds >= 0 ? result.durationSeconds : nil,
                             summary: result.summary,
                             transitOptions: result.transitOptions,
-                            selectedTransitOptionIndex: 0
+                            selectedTransitOptionIndex: 0,
+                            routeOptions: result.routeOptions,
+                            selectedRouteOptionIndex: 0,
+                            originName: originName,
+                            destinationName: destinationName
                         )
                     )
                 } catch {
@@ -215,6 +270,10 @@ enum TravelMapRoadPlanner {
         origin: CLLocationCoordinate2D,
         destination: CLLocationCoordinate2D
     ) -> TravelMapRoadLeg {
+        let index = Int(id.split(separator: "#").last ?? "") ?? 0
+        let originName = route.stopNames.indices.contains(index) ? route.stopNames[index] : nil
+        let destinationName = route.stopNames.indices.contains(index + 1)
+            ? route.stopNames[index + 1] : nil
         TravelMapRoadLeg(
             id: id,
             routeID: route.id,
@@ -226,7 +285,11 @@ enum TravelMapRoadPlanner {
             expectedTravelTime: nil,
             summary: nil,
             transitOptions: [],
-            selectedTransitOptionIndex: 0
+            selectedTransitOptionIndex: 0,
+            routeOptions: [],
+            selectedRouteOptionIndex: 0,
+            originName: originName,
+            destinationName: destinationName
         )
     }
 }

@@ -6,6 +6,9 @@ import CoreLocation
 struct TravelMapRoute: Identifiable {
     let localDay: LocalDate
     let coordinates: [CLLocationCoordinate2D]
+    /// Display names in the same order as `coordinates`, for route endpoints
+    /// and boarding / alighting labels on the map.
+    var stopNames: [String] = []
 
     var id: String { localDay.isoString }
 }
@@ -40,7 +43,11 @@ enum TravelMapRouteData {
             let ordered = dayStops.sorted(by: stopComesBefore)
             return TravelMapRoute(
                 localDay: day,
-                coordinates: ordered.map { $0.coordinate }
+                coordinates: ordered.map { $0.coordinate },
+                stopNames: ordered.map { stop in
+                    let name = stop.item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return name.isEmpty ? "未命名地点" : name
+                }
             )
         }
     }

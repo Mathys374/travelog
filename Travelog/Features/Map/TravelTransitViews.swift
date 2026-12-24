@@ -3,8 +3,8 @@ import SwiftUI
 // MARK: - Presentation helpers
 
 /// Transit is blue throughout the map and its cards, like a metro wayfinding
-/// system. Walking stays deliberately quiet (grey dashes) so the ride is the
-/// element the eye follows first.
+/// system. Walking sections on the map are blue directional arrows; the ride
+/// itself uses the brighter solid blue so the two remain easy to tell apart.
 enum TransitPalette {
     static let blue = Color.adaptive(light: 0x146ADF, dark: 0x70B7FF)
     static let blueFill = Color(hex: 0x1268D8)
@@ -321,6 +321,12 @@ private struct TravelTransitDockSummary: View {
         if let plan = leg.transitPlan {
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: 9) {
+                    if leg.originName != nil || leg.destinationName != nil {
+                        TravelTransitEndpointsRow(
+                            originName: leg.originName,
+                            destinationName: leg.destinationName
+                        )
+                    }
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(TransitText.duration(plan.displayDurationSeconds) ?? "公交方案")
                             .font(.title3.weight(.bold))
@@ -333,7 +339,7 @@ private struct TravelTransitDockSummary: View {
                         }
                         Spacer(minLength: 5)
                         if let arrival = TransitText.clock(after: plan.displayDurationSeconds) {
-                            Text("\(arrival) 到达")
+                            Text("预计 \(arrival) 到达")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(TransitPalette.blue)
                         }
@@ -354,9 +360,61 @@ private struct TravelTransitDockSummary: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(plan.headline)，\(plan.overviewText)")
+            .accessibilityLabel("起点 \(leg.originName ?? "起点")，终点 \(leg.destinationName ?? "终点")，\(plan.headline)，\(plan.overviewText)")
             .accessibilityHint("打开完整公交线路、步行指引与途经站点")
         }
+    }
+}
+
+/// Mirrors the endpoint badges drawn at the first/last coordinates of the
+/// selected transit option, with the full stop names from the itinerary.
+private struct TravelTransitEndpointsRow: View {
+    let originName: String?
+    let destinationName: String?
+
+    private var originLabel: String {
+        let trimmed = originName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? "起点" : trimmed
+    }
+
+    private var destinationLabel: String {
+        let trimmed = destinationName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? "终点" : trimmed
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            endpointBadge("起", color: Color(uiColor: TravelMapRoutePalette.startBadge))
+            Text(originLabel)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
+            Image(systemName: "arrow.right")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(Theme.textSecondary)
+                .accessibilityHidden(true)
+            endpointBadge("终", color: Color(uiColor: TravelMapRoutePalette.endBadge))
+            Text(destinationLabel)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("起点：\(originLabel)，终点：\(destinationLabel)")
+    }
+
+    private func endpointBadge(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(Color.white)
+            .frame(width: 19, height: 19)
+            .background(color, in: Circle())
+            .accessibilityHidden(true)
     }
 }
 
@@ -404,7 +462,7 @@ struct TravelMapTransitDetailsView: View {
             Label("高德地图 · 公共交通", systemImage: "bus.fill")
                 .font(.headline)
                 .foregroundStyle(TransitPalette.blue)
-            Text("点按时间胶囊切换其他方案，地图上的蓝色乘车线路和灰色步行路线会随之更新。展开每一段，可查看线路方向、上下车站及途经站点。")
+            Text("点按时间胶囊切换其他方案，地图上的蓝色箭头步行段与蓝色乘车线路会随之更新。每个方案均标注起点、终点和预计到达时间；展开每一段，可查看线路方向、上下车站及途经站点。")
                 .font(.footnote)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -415,7 +473,7 @@ struct TravelMapTransitDetailsView: View {
 
     private var disclaimer: some View {
         Label(
-            "路线信息由高德地图提供，仅供行程预览；预计到达时间按当前时刻与行程时长估算，不含实时到站、车辆位置或发车时刻。实际线路、站点运营、票价与换乘请以高德地图 App 或现场信息为准。",
+            "路线信息由高德地图提供，仅供行程预览；预计到达时间按当前时刻与行程时长估算，不含实时到站、车辆位置或发车时刻。高德公交接口未返回实时拥挤度，乘车段统一用蓝色显示。实际线路、站点运营、票价与换乘请以高德地图 App 或现场信息为准。",
             systemImage: "info.circle"
         )
         .font(.footnote)
@@ -447,6 +505,12 @@ private struct TravelTransitLegCard: View {
                 )
             }
             if let option = leg.selectedTransitOption {
+                if leg.originName != nil || leg.destinationName != nil {
+                    TravelTransitEndpointsRow(
+                        originName: leg.originName,
+                        destinationName: leg.destinationName
+                    )
+                }
                 TravelTransitPlanHeader(plan: option.plan)
                 Divider()
                     .overlay(Theme.separator)

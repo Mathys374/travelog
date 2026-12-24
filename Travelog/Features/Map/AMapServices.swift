@@ -174,6 +174,8 @@ struct AMapRouteResult {
     /// Every valid AMap transit alternative, in AMap's recommended order.
     /// Other modes leave this empty.
     let transitOptions: [AMapTransitOption]
+    /// Every usable driving / walking / riding alternative in AMap's order.
+    let routeOptions: [AMapRouteOption]
 }
 
 /// Main-thread adapter for AMapSearchKit. The SDK uses Objective-C delegates;
@@ -227,6 +229,9 @@ final class AMapClient: NSObject, AMapSearchDelegate {
             let request = AMapDrivingRouteSearchRequest()
             request.origin = Self.geoPoint(origin)
             request.destination = Self.geoPoint(destination)
+            // 10 asks for several alternatives while taking real-time traffic
+            // into account. `requireExtension` also returns the TMC pieces.
+            request.strategy = 10
             request.requireExtension = true
             let response = try await runRoute(request, client: client)
             return try Self.parse(response, mode: mode)
@@ -236,6 +241,7 @@ final class AMapClient: NSObject, AMapSearchDelegate {
             request.destination = Self.geoPoint(destination)
             // AMapSearch 9.4+ returns extended fields only when requested.
             request.showFieldsType = .all
+            request.alternativeRoute = 3
             let response = try await runRoute(request, client: client)
             return try Self.parse(response, mode: mode)
         case .riding:
@@ -243,6 +249,7 @@ final class AMapClient: NSObject, AMapSearchDelegate {
             request.origin = Self.geoPoint(origin)
             request.destination = Self.geoPoint(destination)
             request.showFieldsType = .all
+            request.alternativeRoute = 3
             let response = try await runRoute(request, client: client)
             return try Self.parse(response, mode: mode)
         case .transit:
@@ -259,6 +266,7 @@ final class AMapClient: NSObject, AMapSearchDelegate {
             request.origin = Self.geoPoint(origin)
             request.destination = Self.geoPoint(destination)
             request.showFieldsType = .all
+            request.alternativeRoute = 5
             let response = try await runRoute(request, client: client)
             return try Self.parse(response, mode: mode)
         }
@@ -456,31 +464,86 @@ final class AMapClient: NSObject, AMapSearchDelegate {
                 durationSeconds: first.plan.totalDurationSeconds ?? 0,
                 summary: first.plan.headline,
                 transitPlan: first.plan,
-                transitOptions: options
+                transitOptions: options,
+                routeOptions: []
             )
         }
         let paths: [AMapPath] = route.paths ?? []
-        guard let path = paths.first else {
+        var options: [AMapRouteOption] = []
+        let fallbackCoordinates = normalized(decodePolyline(route.polyline))
+        for (index, path) in paths.enumerated() {
+            // Geometry belongs to the same path whose distance and duration
+            // are shown. Older/newer SDK responses can place the trace at
+            // different levels, so try path, steps, then the aggregate trace.
+            var coordinates = pathCoordinates(path)
+            if coordinates.count < 2 {
+                coordinates = normalized(decodePolyline(path.polyline))
+            }
+            if coordinates.count < 2 { continue }
+            let traffic = mode == .driving ? trafficSegments(for: path) : []
+            options.append(
+                AMapRouteOption(
+                    id: index,
+                    coordinates: coordinates,
+                    distanceMeters: max(Double(path.distance), 0),
+                    durationSeconds: max(Double(path.duration), 0),
+                    trafficSegments: traffic
+                )
+            )
+        }
+        if options.isEmpty, fallbackCoordinates.count >= 2 {
+            options = [
+                AMapRouteOption(
+                    id: 0,
+                    coordinates: fallbackCoordinates,
+                    distanceMeters: 0,
+                    durationSeconds: 0,
+                    trafficSegments: []
+                )
+            ]
+        }
+        guard let first = options.first else {
             throw AMapServiceError(message: "没有可用的\(mode.label)路线")
         }
-        // Parse geometry from the same path whose distance and duration are
-        // shown. Older/newer SDK responses can put the trace at different
-        // levels, so try the path, its steps, then the aggregate polyline.
-        var coordinates = pathCoordinates(path)
-        if coordinates.count < 2 {
-            coordinates = normalized(decodePolyline(route.polyline))
-        }
-        guard coordinates.count >= 2 else {
-            throw AMapServiceError(message: "\(mode.label)路线没有可绘制的轨迹")
-        }
         return AMapRouteResult(
-            coordinates: coordinates,
-            distanceMeters: Double(path.distance),
-            durationSeconds: Double(path.duration),
+            coordinates: first.coordinates,
+            distanceMeters: first.distanceMeters,
+            durationSeconds: first.durationSeconds,
             summary: nil,
             transitPlan: nil,
-            transitOptions: []
+            transitOptions: [],
+            routeOptions: options
         )
+    }
+
+    /// Driving steps can contain a TMC list describing traffic on consecutive
+    /// sub-segments. Some sparse responses include only step or path geometry;
+    /// in that case there is no truthfully colour-able traffic data and the
+    /// caller draws the route in a neutral colour instead.
+    private static func trafficSegments(for path: AMapPath) -> [AMapTrafficSegment] {
+        var segments: [AMapTrafficSegment] = []
+        var seen = Set<String>()
+        guard let steps = path.steps else { return [] }
+        for step in steps {
+            guard let tmcs = step.tmcs else { continue }
+            for tmc in tmcs {
+                let coordinates = normalized(decodePolyline(tmc.polyline))
+                guard coordinates.count >= 2 else { continue }
+                let level = AMapTrafficLevel(rawValue: Int(cleanText(tmc.status) ?? "") ?? 0) ?? .unknown
+                let distance = tmc.distance > 0 ? Double(tmc.distance) : nil
+                let identity = "\(tmc.status ?? "")|\(distance ?? 0)|\(tmc.polyline ?? "")"
+                guard seen.insert(identity).inserted else { continue }
+                segments.append(
+                    AMapTrafficSegment(
+                        id: segments.count,
+                        coordinates: coordinates,
+                        distanceMeters: distance,
+                        level: level
+                    )
+                )
+            }
+        }
+        return segments
     }
 
     private static func pathCoordinates(_ path: AMapPath) -> [CLLocationCoordinate2D] {

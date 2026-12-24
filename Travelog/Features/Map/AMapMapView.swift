@@ -52,6 +52,9 @@ struct TravelMapMarker: Identifiable {
     let symbol: String
     let tint: UIColor
     let isSelected: Bool
+    /// When present, draw this short text in a solid wayfinding badge instead
+    /// of the usual white SF-symbol pin (for example 起 / 终 / 上 / 下).
+    var badge: String? = nil
 }
 
 struct TravelMapPolylineStyle: Identifiable {
@@ -60,6 +63,9 @@ struct TravelMapPolylineStyle: Identifiable {
     let color: UIColor
     let width: CGFloat
     let isDashed: Bool
+    /// Draw a directional arrow line (used for walking sections of a transit
+    /// route, like map-wayfinding arrows).
+    var usesArrow: Bool = false
 }
 
 /// Offline fallback behind the map. It also keeps the screen readable while
@@ -272,7 +278,7 @@ struct AMapOverview: UIViewRepresentable {
 
         func syncAnnotations(_ markers: [TravelMapMarker], on mapView: MAMapView) {
             let signature = markers.map {
-                "\($0.id)|\($0.coordinate.latitude)|\($0.coordinate.longitude)|\($0.symbol)|\($0.isSelected)"
+                "\($0.id)|\($0.coordinate.latitude)|\($0.coordinate.longitude)|\($0.symbol)|\($0.isSelected)|\($0.badge ?? "")"
             }.joined(separator: "||")
             guard signature != markerSignature else { return }
             markerSignature = signature
@@ -296,7 +302,7 @@ struct AMapOverview: UIViewRepresentable {
                 let trace = style.coordinates
                     .map { "\($0.latitude),\($0.longitude)" }
                     .joined(separator: ";")
-                return "\(style.id)|\(style.width)|\(style.isDashed)|\(style.color.description)|\(trace)"
+                return "\(style.id)|\(style.width)|\(style.isDashed)|\(style.usesArrow)|\(style.color.description)|\(trace)"
             }.joined(separator: "||")
             guard signature != polylineSignature else { return }
             polylineSignature = signature
@@ -320,7 +326,12 @@ struct AMapOverview: UIViewRepresentable {
             let view = mapView.dequeueReusableAnnotationView(withIdentifier: identifier)
                 ?? MAAnnotationView(annotation: annotation, reuseIdentifier: identifier)!
             view.annotation = annotation
-            view.image = Self.markerImage(symbol: marker.symbol, tint: marker.tint, selected: marker.isSelected)
+            view.image = Self.markerImage(
+                symbol: marker.symbol,
+                tint: marker.tint,
+                selected: marker.isSelected,
+                badge: marker.badge
+            )
             view.centerOffset = .zero
             view.canShowCallout = false
             return view
@@ -338,7 +349,12 @@ struct AMapOverview: UIViewRepresentable {
             let renderer: MAPolylineRenderer? = MAPolylineRenderer(polyline: polyline)
             renderer?.strokeColor = style?.color ?? .systemTeal
             renderer?.lineWidth = style?.width ?? 4
-            if style?.isDashed == true { renderer?.lineDashType = kMALineDashTypeSquare }
+            if style?.usesArrow == true {
+                renderer?.is3DArrowLine = true
+                renderer?.sideColor = (style?.color ?? .systemTeal).withAlphaComponent(0.34)
+            } else if style?.isDashed == true {
+                renderer?.lineDashType = kMALineDashTypeSquare
+            }
             return renderer
         }
 
@@ -353,11 +369,35 @@ struct AMapOverview: UIViewRepresentable {
             onMapTap?(coordinate)
         }
 
-        private static func markerImage(symbol: String, tint: UIColor, selected: Bool) -> UIImage? {
-            let side: CGFloat = selected ? 44 : 34
+        private static func markerImage(
+            symbol: String,
+            tint: UIColor,
+            selected: Bool,
+            badge: String? = nil
+        ) -> UIImage? {
+            let side: CGFloat = badge == nil ? (selected ? 44 : 34) : (selected ? 38 : 34)
             let size = CGSize(width: side, height: side)
             let renderer = UIGraphicsImageRenderer(size: size)
             return renderer.image { _ in
+                if let badge, !badge.isEmpty {
+                    let circle = UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2))
+                    tint.setFill()
+                    circle.fill()
+                    UIColor.white.setStroke()
+                    circle.lineWidth = 2.5
+                    circle.stroke()
+                    let attributes: [NSAttributedString.Key: Any] = [
+                        .font: UIFont.systemFont(ofSize: selected ? 18 : 17, weight: .heavy),
+                        .foregroundColor: UIColor.white
+                    ]
+                    let text = badge as NSString
+                    let textSize = text.size(withAttributes: attributes)
+                    text.draw(
+                        at: CGPoint(x: (side - textSize.width) / 2, y: (side - textSize.height) / 2),
+                        withAttributes: attributes
+                    )
+                    return
+                }
                 let background = UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2))
                 (selected ? UIColor.systemYellow : UIColor.white).setFill()
                 background.fill()
