@@ -553,7 +553,8 @@ struct TravelMapScreen: View {
                             symbol: "circle.fill",
                             tint: TravelMapRoutePalette.transferBadge,
                             isSelected: false,
-                            badge: "上"
+                            badge: "上",
+                            stationName: track.boardingStop
                         )
                     )
                     result.append(
@@ -563,7 +564,8 @@ struct TravelMapScreen: View {
                             symbol: "circle.fill",
                             tint: TravelMapRoutePalette.transferBadge,
                             isSelected: false,
-                            badge: "下"
+                            badge: "下",
+                            stationName: track.alightingStop
                         )
                     )
                 }
@@ -609,7 +611,7 @@ struct TravelMapScreen: View {
                                     id: "\(leg.id).transit.\(index).arrow.\(arrowIndex)",
                                     coordinates: arrow,
                                     color: TravelMapRoutePalette.transitWalkArrow,
-                                    width: 3.2,
+                                    width: 4.4,
                                     isDashed: false
                                 )
                             )

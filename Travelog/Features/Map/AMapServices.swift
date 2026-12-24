@@ -593,10 +593,22 @@ final class AMapClient: NSObject, AMapSearchDelegate {
         var tracks: [AMapTransitTrack] = []
         var connector: [CLLocationCoordinate2D] = []
 
-        func appendTrack(_ kind: AMapTransitPlan.Step.Kind, _ raw: [CLLocationCoordinate2D]) {
+        func appendTrack(
+            _ kind: AMapTransitPlan.Step.Kind,
+            _ raw: [CLLocationCoordinate2D],
+            boardingStop: String? = nil,
+            alightingStop: String? = nil
+        ) {
             let trace = normalized(raw)
             guard trace.count >= 2 else { return }
-            tracks.append(AMapTransitTrack(kind: kind, coordinates: trace))
+            tracks.append(
+                AMapTransitTrack(
+                    kind: kind,
+                    coordinates: trace,
+                    boardingStop: boardingStop,
+                    alightingStop: alightingStop
+                )
+            )
         }
 
         for segment in segments {
@@ -631,12 +643,22 @@ final class AMapClient: NSObject, AMapSearchDelegate {
                     }
                     if let end = geoCoordinate(line.arrivalStop?.location) { points.append(end) }
                 }
-                appendTrack(kind, points)
+                appendTrack(
+                    kind,
+                    points,
+                    boardingStop: cleanText(line.departureStop?.name),
+                    alightingStop: cleanText(line.arrivalStop?.name)
+                )
                 connector.removeAll(keepingCapacity: true)
             }
 
             if let taxi = segment.taxi {
-                appendTrack(.taxi, decodePolyline(taxi.polyline))
+                appendTrack(
+                    .taxi,
+                    decodePolyline(taxi.polyline),
+                    boardingStop: cleanText(taxi.sname),
+                    alightingStop: cleanText(taxi.tname)
+                )
                 connector.removeAll(keepingCapacity: true)
             }
 
@@ -652,7 +674,12 @@ final class AMapClient: NSObject, AMapSearchDelegate {
                     if let start = geoCoordinate(railway.departureStation?.location) { points.append(start) }
                     if let end = geoCoordinate(railway.arrivalStation?.location) { points.append(end) }
                 }
-                appendTrack(.railway, points)
+                appendTrack(
+                    .railway,
+                    points,
+                    boardingStop: cleanText(railway.departureStation?.name),
+                    alightingStop: cleanText(railway.arrivalStation?.name)
+                )
                 connector.removeAll(keepingCapacity: true)
             }
 

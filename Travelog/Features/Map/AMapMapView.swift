@@ -55,6 +55,10 @@ struct TravelMapMarker: Identifiable {
     /// When present, draw this short text in a solid wayfinding badge instead
     /// of the usual white SF-symbol pin (for example 起 / 终 / 上 / 下).
     var badge: String? = nil
+    /// Bus/metro stop name for an 上 or 下 wayfinding badge. It is shown as a
+    /// black caption beside the badge only after the map is zoomed in far
+    /// enough for station names to be useful without covering the overview.
+    var stationName: String? = nil
 }
 
 struct TravelMapPolylineStyle: Identifiable {
@@ -146,6 +150,7 @@ struct AMapOverview: UIViewRepresentable {
         coordinator.syncAnnotations(markers, on: mapView)
         coordinator.syncPolylines(polylines, on: mapView)
         coordinator.applyViewportIfNeeded(viewport, to: mapView, animated: true)
+        coordinator.refreshStationLabels(in: mapView)
     }
 
     final class Coordinator: NSObject, MAMapViewDelegate {
@@ -159,6 +164,9 @@ struct AMapOverview: UIViewRepresentable {
         private var loadedViewportRevision = -1
         private var ourAnnotations: [TravelogMapAnnotation] = []
         private var ourOverlays: [MAPolyline] = []
+        private var stationViews: [ObjectIdentifier: MAAnnotationView] = [:]
+        private static let stationLabelTag = 74_131
+        private static let stationLabelZoomLevel: CGFloat = 17.0
 
         init(_ parent: AMapOverview) {
             self.parent = parent
@@ -271,15 +279,17 @@ struct AMapOverview: UIViewRepresentable {
                   let viewport = lastViewport, loadedViewportRevision != viewportRevision else { return }
             loadedViewportRevision = viewportRevision
             applyViewport(viewport, zoomLevel: lastFocusZoomLevel, to: mapView, animated: false)
+            refreshStationLabels(in: mapView)
         }
 
         func syncAnnotations(_ markers: [TravelMapMarker], on mapView: MAMapView) {
             let signature = markers.map {
-                "\($0.id)|\($0.coordinate.latitude)|\($0.coordinate.longitude)|\($0.symbol)|\($0.isSelected)|\($0.badge ?? "")"
+                "\($0.id)|\($0.coordinate.latitude)|\($0.coordinate.longitude)|\($0.symbol)|\($0.isSelected)|\($0.badge ?? "")|\($0.stationName ?? "")"
             }.joined(separator: "||")
             guard signature != markerSignature else { return }
             markerSignature = signature
             if !ourAnnotations.isEmpty {
+                stationViews.removeAll()
                 mapView.removeAnnotations(ourAnnotations)
                 ourAnnotations.removeAll()
             }
@@ -331,7 +341,89 @@ struct AMapOverview: UIViewRepresentable {
             )
             view.centerOffset = .zero
             view.canShowCallout = false
+            view.clipsToBounds = false
+            configureStationLabel(
+                on: view,
+                marker: marker,
+                revealed: stationLabelsAreRevealed(in: mapView)
+            )
+            stationViews[ObjectIdentifier(markerAnnotation)] = view
             return view
+        }
+
+        /// MAAnnotationView is reused for every pin. Keep a tagged caption on
+        /// the view, clear it for ordinary pins, and position it directly below
+        /// the 上 / 下 badge. Text stays black and gains a white halo so it
+        /// remains legible over roads, parks and labels on the basemap.
+        @discardableResult
+        private func configureStationLabel(
+            on view: MAAnnotationView,
+            marker: TravelMapMarker,
+            revealed: Bool
+        ) -> UILabel {
+            let label: UILabel
+            if let existing = view.viewWithTag(Self.stationLabelTag) as? UILabel {
+                label = existing
+            } else {
+                let created = UILabel()
+                created.tag = Self.stationLabelTag
+                created.backgroundColor = .clear
+                created.numberOfLines = 1
+                created.lineBreakMode = .byTruncatingTail
+                created.textAlignment = .center
+                created.isUserInteractionEnabled = false
+                created.layer.shadowColor = UIColor.white.cgColor
+                created.layer.shadowOpacity = 1
+                created.layer.shadowRadius = 2.5
+                created.layer.shadowOffset = .zero
+                view.addSubview(created)
+                label = created
+            }
+            guard let stationName = marker.stationName?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+                !stationName.isEmpty
+            else {
+                label.text = nil
+                label.isHidden = true
+                return label
+            }
+            let font = UIFont.systemFont(ofSize: 12.5, weight: .semibold)
+            label.font = font
+            label.textColor = .black
+            label.text = stationName
+            let side: CGFloat = marker.badge == nil
+                ? (marker.isSelected ? 44 : 34)
+                : (marker.isSelected ? 38 : 34)
+            let naturalWidth = (stationName as NSString)
+                .size(withAttributes: [.font: font]).width
+            let width = min(ceil(naturalWidth) + 2, 220)
+            let height = ceil(font.lineHeight) + 2
+            label.frame = CGRect(
+                x: (side - width) / 2,
+                y: side / 2 + 6,
+                width: width,
+                height: height
+            )
+            view.bringSubviewToFront(label)
+            label.isHidden = !revealed
+            return label
+        }
+
+        private func stationLabelsAreRevealed(in mapView: MAMapView) -> Bool {
+            mapView.zoomLevel >= Self.stationLabelZoomLevel
+        }
+
+        func refreshStationLabels(in mapView: MAMapView) {
+            let revealed = stationLabelsAreRevealed(in: mapView)
+            for view in stationViews.values {
+                guard let annotation = view.annotation as? TravelogMapAnnotation,
+                      let marker = annotation.marker else { continue }
+                configureStationLabel(on: view, marker: marker, revealed: revealed)
+            }
+        }
+
+        func mapView(_ mapView: MAMapView!, regionDidChangeAnimated animated: Bool) {
+            refreshStationLabels(in: mapView)
         }
 
         func mapView(_ mapView: MAMapView!, rendererFor overlay: MAOverlay!) -> MAOverlayRenderer! {

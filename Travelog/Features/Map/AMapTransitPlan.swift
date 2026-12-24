@@ -2,11 +2,15 @@ import Foundation
 import CoreLocation
 
 /// The drawable part of one public-transit step. Walking is drawn separately
-/// from rides so the map can match the itinerary: muted dashed paths for
+/// from rides so the map can match the itinerary: dense blue chevrons for
 /// walking and a solid blue line for buses, metro, rail and taxi segments.
+/// Ride tracks retain their stop names so the map can label boarding and
+/// alighting points without guessing where a coordinate belongs in the plan.
 struct AMapTransitTrack {
     let kind: AMapTransitPlan.Step.Kind
     let coordinates: [CLLocationCoordinate2D]
+    var boardingStop: String? = nil
+    var alightingStop: String? = nil
 }
 
 /// One complete alternative returned by AMap. A response commonly contains
