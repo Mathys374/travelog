@@ -44,7 +44,40 @@ struct TravelMapRoadLeg: Identifiable {
     let distanceMeters: Double?
     let expectedTravelTime: TimeInterval?
     let summary: String?
-    let transitPlan: AMapTransitPlan?
+    /// Every alternative AMap returned for this leg. Driving/walking/riding
+    /// leave this empty. The map line and the duration shown on the card are
+    /// always derived from the option at `selectedTransitOptionIndex`.
+    let transitOptions: [AMapTransitOption]
+    let selectedTransitOptionIndex: Int
+
+    var selectedTransitOption: AMapTransitOption? {
+        guard mode == .transit, transitOptions.indices.contains(selectedTransitOptionIndex) else {
+            return nil
+        }
+        return transitOptions[selectedTransitOptionIndex]
+    }
+
+    /// The plan for the currently displayed alternative; kept as a computed
+    /// property so existing summaries do not need to know about option state.
+    var transitPlan: AMapTransitPlan? { selectedTransitOption?.plan }
+
+    func selectingTransitOption(_ index: Int) -> TravelMapRoadLeg {
+        guard let option = mode == .transit && transitOptions.indices.contains(index)
+            ? transitOptions[index] : nil else { return self }
+        return TravelMapRoadLeg(
+            id: id,
+            routeID: routeID,
+            localDay: localDay,
+            mode: mode,
+            coordinates: option.coordinates,
+            isRoadRoute: isRoadRoute,
+            distanceMeters: option.plan.totalDistanceMeters ?? distanceMeters,
+            expectedTravelTime: option.plan.totalDurationSeconds ?? expectedTravelTime,
+            summary: option.plan.headline,
+            transitOptions: transitOptions,
+            selectedTransitOptionIndex: index
+        )
+    }
 }
 
 /// All consecutive legs of the eligible daily routes. Distances and times
@@ -72,10 +105,22 @@ struct TravelMapRoadPlan {
 
     var failureReason: String? { primaryIssue?.titleWithCode }
 
-    /// Structured walking / bus / metro / rail directions returned alongside
-    /// each successfully planned public-transit leg. Other travel modes do not
-    /// populate this and keep their existing summary UI.
+    /// Structured walking / bus / metro / rail directions for the selected
+    /// public-transit option of each successfully planned leg. Other travel
+    /// modes do not populate this and keep their existing summary UI.
     var transitPlans: [AMapTransitPlan] { legs.compactMap(\.transitPlan) }
+
+    var transitLegs: [TravelMapRoadLeg] {
+        legs.filter { $0.mode == .transit && $0.transitPlan != nil }
+    }
+
+    func selectingTransitOption(_ index: Int, forLegID legID: String) -> TravelMapRoadPlan {
+        TravelMapRoadPlan(
+            legs: legs.map { $0.id == legID ? $0.selectingTransitOption(index) : $0 },
+            mode: mode,
+            issues: issues
+        )
+    }
 }
 
 /// Plans only the existing daily stop pairs. Locations, ordering and the
@@ -137,7 +182,8 @@ enum TravelMapRoadPlanner {
                             expectedTravelTime: result.durationSeconds.isFinite
                                 && result.durationSeconds >= 0 ? result.durationSeconds : nil,
                             summary: result.summary,
-                            transitPlan: result.transitPlan
+                            transitOptions: result.transitOptions,
+                            selectedTransitOptionIndex: 0
                         )
                     )
                 } catch {
@@ -179,7 +225,8 @@ enum TravelMapRoadPlanner {
             distanceMeters: nil,
             expectedTravelTime: nil,
             summary: nil,
-            transitPlan: nil
+            transitOptions: [],
+            selectedTransitOptionIndex: 0
         )
     }
 }

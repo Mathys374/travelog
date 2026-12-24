@@ -1,4 +1,24 @@
 import Foundation
+import CoreLocation
+
+/// The drawable part of one public-transit step. Walking is drawn separately
+/// from rides so the map can match the itinerary: muted dashed paths for
+/// walking and a solid blue line for buses, metro, rail and taxi segments.
+struct AMapTransitTrack {
+    let kind: AMapTransitPlan.Step.Kind
+    let coordinates: [CLLocationCoordinate2D]
+}
+
+/// One complete alternative returned by AMap. A response commonly contains
+/// several options for the same origin/destination pair; each option needs its
+/// own geometry and itinerary so switching the chosen card also switches the
+/// blue/grey lines drawn on the map.
+struct AMapTransitOption {
+    let id: Int
+    let plan: AMapTransitPlan
+    let coordinates: [CLLocationCoordinate2D]
+    let tracks: [AMapTransitTrack]
+}
 
 /// Presentation-safe transit directions derived from one AMapTransit option.
 /// The route result owns plain values, so neither the planner nor the views
@@ -36,12 +56,24 @@ struct AMapTransitPlan: Equatable {
         let detail: String?
         let durationSeconds: TimeInterval?
         let distanceMeters: Double?
+
+        /// Terminal station for a bus/metro line, used for the "往…方向" label.
+        let direction: String?
+        let boardingStop: String?
+        let alightingStop: String?
+        /// Only the stops between boarding and alighting, never the endpoints.
+        let viaStopNames: [String]
+        /// AMap's `viaNum`, i.e. how many stops the traveller rides.
+        let stopCount: Int?
+        let serviceHours: String?
     }
 
     let steps: [Step]
     let costYuan: Double?
     let totalWalkingDistanceMeters: Double?
     let isNightService: Bool
+    let totalDurationSeconds: TimeInterval?
+    let totalDistanceMeters: Double?
 
     var rideSteps: [Step] {
         steps.filter { $0.kind.isRide }
